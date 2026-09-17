@@ -1,0 +1,813 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Kovan - Haftalık Süreçli Proje Çalışma Sayfası</title>
+  <link rel="shortcut icon" href="../favicon.ico" type="image/x-icon">
+  <link rel="stylesheet" href="../css/style.css">
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    .weekly-timeline {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      margin-top: 16px;
+    }
+    .week-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+      transition: all 0.2s ease;
+    }
+    .week-card.active-week {
+      border-color: var(--primary);
+      box-shadow: 0 0 16px rgba(59, 130, 246, 0.25);
+    }
+    .week-card.completed-week {
+      border-color: var(--accent-emerald);
+    }
+    .week-header {
+      padding: 14px 18px;
+      background: var(--bg-card-inner);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      cursor: pointer;
+      border-bottom: 1px solid var(--border-color);
+    }
+    .week-title {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 800;
+      font-size: 1.05rem;
+      color: var(--text-main);
+    }
+    .week-body {
+      padding: 16px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .file-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(56, 189, 248, 0.1);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      color: var(--accent-cyan);
+      padding: 4px 10px;
+      border-radius: var(--radius-md);
+      font-size: 0.8rem;
+      font-weight: 700;
+    }
+    .devlog-timeline {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      position: relative;
+      padding-left: 20px;
+      border-left: 2px solid var(--primary);
+    }
+    .devlog-item {
+      background: var(--bg-card-inner);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-md);
+      padding: 14px 18px;
+      position: relative;
+    }
+    .devlog-item::before {
+      content: '';
+      position: absolute;
+      left: -27px;
+      top: 18px;
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: var(--accent-cyan);
+      box-shadow: 0 0 10px var(--accent-cyan);
+    }
+  </style>
+</head>
+<body>
+  <!-- HEADER -->
+  <header class="app-header">
+    <div class="header-container">
+      <div style="display: flex; align-items: center; gap: 12px;">
+        <a href="../index.html" class="brand-logo">
+          <div class="brand-icon">
+            <img src="../images/kovan-logo.png" alt="Kovan Logo">
+          </div>
+          <div>
+            <div class="brand-title">Kovan</div>
+            <div class="brand-subtitle">Fikirden Koda, Koddan Şampiyonluğa</div>
+          </div>
+        </a>
+      </div>
+
+      <div class="header-actions">
+        <a href="../index.html" class="btn btn-sm btn-secondary">← Ana Sayfaya Dön</a>
+        <button class="btn btn-sm btn-primary" onclick="window.print()">🖨️ Proje Raporunu Yazdır</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- MAIN CONTENT -->
+  <main class="main-content" style="max-width: 100%; margin: 24px auto; padding: 0 32px;">
+    <div id="weekly-workspace-container">
+      <!-- Dynamic rendering via JavaScript -->
+    </div>
+  </main>
+
+  <!-- MODAL: KOD DÜZENLEME (ADMIN ONLY) -->
+  <div class="modal-backdrop" id="modal-edit-code">
+    <div class="modal-card" style="max-width: 700px;">
+      <div class="modal-header">
+        <h3 class="modal-title">💻 Proje Kodlarını Düzenle (Yönetici)</h3>
+        <button class="modal-close" onclick="closeModals()">&times;</button>
+      </div>
+      <form onsubmit="saveCodeFromModal(event)">
+        <div class="modal-body">
+          <div class="form-group">
+            <label>Kaynak Kod / Algoritma Metni (C++, Python, mBlock vb.)</label>
+            <textarea class="form-control" id="code-editor-input" rows="14" style="font-family: monospace; font-size: 0.88rem; background: #0f172a; color: #38bdf8;" required></textarea>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" onclick="closeModals()">İptal</button>
+          <button type="submit" class="btn btn-primary">Kaydet</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: GELİŞİM GÜNLÜĞÜ DÜZENLEME / EKLEME (ADMIN ONLY) -->
+  <div class="modal-backdrop" id="modal-edit-devlog">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 class="modal-title" id="devlog-modal-title">📖 Gelişim Günlüğü Kaydı</h3>
+        <button class="modal-close" onclick="closeModals()">&times;</button>
+      </div>
+      <form onsubmit="saveDevlogFromModal(event)">
+        <div class="modal-body">
+          <input type="hidden" id="devlog-edit-index">
+
+          <div class="form-group">
+            <label>Tarih *</label>
+            <input type="date" class="form-control" id="devlog-date" required>
+          </div>
+
+          <div class="form-group">
+            <label>Başlık / İşlem *</label>
+            <input type="text" class="form-control" id="devlog-title" placeholder="Örn: mBlock Modül Testleri Tamamlandı" required>
+          </div>
+
+          <div class="form-group">
+            <label>Detaylı Açıklama & Notlar</label>
+            <textarea class="form-control" id="devlog-desc" rows="3" placeholder="Açıklama girin..."></textarea>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" onclick="closeModals()">İptal</button>
+          <button type="submit" class="btn btn-primary">Kaydet</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: MALZEME LISTESI (BOM) DÜZENLEME (ADMIN ONLY) -->
+  <div class="modal-backdrop" id="modal-edit-bom">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 class="modal-title">📦 Donanım & Malzeme Ekle / Düzenle</h3>
+        <button class="modal-close" onclick="closeModals()">&times;</button>
+      </div>
+      <form onsubmit="saveBomItemFromModal(event)">
+        <div class="modal-body">
+          <div class="form-group">
+            <label>📦 Atölye Envanterinden Malzeme Seç</label>
+            <select class="form-control" id="bom-inventory-select" onchange="onSelectInventoryItem(this.value)">
+              <!-- Populated via JS -->
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Parça / Donanım Adı *</label>
+            <input type="text" class="form-control" id="bom-name" placeholder="Örn: Teachable Machine Model Dosyası" required>
+          </div>
+          <div class="form-group">
+            <label>Miktar (Adet) * <span id="bom-stock-hint" style="font-size: 0.78rem; color: var(--accent-cyan); font-weight: 700;"></span></label>
+            <input type="number" class="form-control" id="bom-qty" min="1" value="1" required>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" onclick="closeModals()">İptal</button>
+          <button type="submit" class="btn btn-primary">Envanterden Düş ve Kaydet</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: EKİP DÜZENLEME (ADMIN ONLY) -->
+  <div class="modal-backdrop" id="modal-edit-team">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 class="modal-title">👥 Proje Ekibi ve Danışman Düzenle</h3>
+        <button class="modal-close" onclick="closeModals()">&times;</button>
+      </div>
+      <form onsubmit="saveTeamFromModal(event)">
+        <div class="modal-body">
+          <div class="form-group">
+            <label>Danışman Öğretmen / Takım Kaptanı *</label>
+            <input type="text" class="form-control" id="team-captain-input" placeholder="Örn: Öğr. Zeynep Kaya" required>
+          </div>
+          <div class="form-group">
+            <label>Atölye Öğrencileri Seçimi (Çoklu Seçim)</label>
+            <div id="team-students-checkboxes" style="display: flex; flex-direction: column; gap: 8px; max-height: 180px; overflow-y: auto; background: var(--bg-card-inner); padding: 10px; border-radius: var(--radius-md); border: 1px solid var(--border-color);">
+              <!-- Checkboxes rendered via JS -->
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" onclick="closeModals()">İptal</button>
+          <button type="submit" class="btn btn-primary">Kaydet</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: HAFTALIK SÜREÇ ADIMI DÜZENLEME / EKLEME (ADMIN ONLY) -->
+  <div class="modal-backdrop" id="modal-edit-week">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 class="modal-title" id="week-modal-title">🗓️ Haftalık Süreç Adımı Düzenle</h3>
+        <button class="modal-close" onclick="closeModals()">&times;</button>
+      </div>
+      <form onsubmit="saveWeekStepFromModal(event)">
+        <div class="modal-body">
+          <input type="hidden" id="week-edit-index">
+
+          <div class="form-group">
+            <label>Hafta Numarası & Başlık *</label>
+            <input type="text" class="form-control" id="week-title" placeholder="Örn: Hafta 3: Teachable Machine Model Eğitimi" required>
+          </div>
+
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+            <div class="form-group">
+              <label>Teslim / Süreç Tarihi *</label>
+              <input type="date" class="form-control" id="week-date" required>
+            </div>
+            <div class="form-group">
+              <label>Tamamlanma Durumu *</label>
+              <select class="form-control" id="week-status" required>
+                <option value="done">✅ Tamamlandı</option>
+                <option value="active">⚡ Aktif Süreçte</option>
+                <option value="pending">⏳ Bekliyor</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label>Danışman & Takım Notu</label>
+            <textarea class="form-control" id="week-note" rows="2" placeholder="Haftalık değerlendirme notu..."></textarea>
+          </div>
+
+          <div class="form-group">
+            <label>Teslim Edilen Dosyalar (Virgülle Ayırın)</label>
+            <input type="text" class="form-control" id="week-files" placeholder="Örn: model.json, metadata.json, proje.sb3">
+          </div>
+
+          <div class="form-group">
+            <label>Model / Canlı Bağlantı (İsteğe Bağlı Link)</label>
+            <input type="text" class="form-control" id="week-link" placeholder="Örn: https://teachablemachine.withgoogle.com/models/xyz/">
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" onclick="closeModals()">İptal</button>
+          <button type="submit" class="btn btn-primary">Kaydet</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="../js/data/projects-data.js"></script>
+  <script src="../js/demo-data.js"></script>
+  <script>
+    function initAdmin() {
+      const isAdmin = localStorage.getItem('atolye_pro_is_admin') === 'true';
+      if (isAdmin) document.body.classList.add('is-admin');
+    }
+    initAdmin();
+
+    function getStoredData() {
+      const saved = localStorage.getItem('atolye_pro_store_v9') || localStorage.getItem('atolye_pro_store_v8') || localStorage.getItem('atolye_pro_store_v7');
+      if (saved) {
+        try {
+          const parsed = JSON.parse(saved);
+          if (parsed && parsed.projects) return parsed;
+        } catch(e) {}
+      }
+      return typeof INITIAL_DEMO_DATA !== 'undefined' ? INITIAL_DEMO_DATA : { projects: [], tasks: [], competitions: [], inventory: [], students: [] };
+    }
+
+    function saveStoredData(data) {
+      localStorage.setItem('atolye_pro_store_v9', JSON.stringify(data));
+    }
+
+    function formatDate(dStr) {
+      if (!dStr) return '';
+      const p = dStr.split('-');
+      if (p.length === 3) return `${p[2]}.${p[1]}.${p[0]}`;
+      return dStr;
+    }
+
+    function escapeHtml(str) {
+      if (str === null || str === undefined) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+
+    const appData = getStoredData();
+    const urlParams = new URLSearchParams(window.location.search);
+    let projectId = urlParams.get('id') || (appData.projects && appData.projects.length > 0 ? appData.projects[0].id : null);
+
+    let project = (appData.projects && appData.projects.length > 0)
+      ? (appData.projects.find(p => p.id === projectId) || appData.projects[0])
+      : null;
+
+    if (!project) {
+      document.addEventListener('DOMContentLoaded', () => {
+        const container = document.getElementById('project-detail-container');
+        if (container) {
+          container.innerHTML = `
+            <div style="text-align: center; padding: 60px 20px; background: var(--bg-card); border-radius: 16px; border: 1px dashed var(--border-color); margin: 40px auto; max-width: 600px;">
+              <div style="font-size: 3.5rem; margin-bottom: 16px;">🤖</div>
+              <h2 style="font-size: 1.3rem; font-weight: 800; color: var(--text-main); margin-bottom: 8px;">Görüntülenecek Proje Bulunamadı</h2>
+              <p style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 24px; line-height: 1.5;">Sistem şu anda boş şablon durumundadır veya seçilen süreç takipli proje mevcut değildir.</p>
+              <div style="display: flex; gap: 12px; justify-content: center; flex-wrap: wrap;">
+                <a href="../index.html" class="btn btn-primary">🏠 Ana Sayfaya Dön</a>
+                <a href="../admin.html" class="btn btn-secondary">💾 Yönetim Paneli & Örnek Veri</a>
+              </div>
+            </div>
+          `;
+        }
+      });
+    } else {
+      const defaultWeeklyCode = `# Yapay Zeka & mBlock Proje Kod Algoritması\nimport cv2\nimport numpy as np\nfrom keras.models import load_model\n\n# Model Yükleme\nmodel = load_model("model.h5", compile=False)\nclass_names = ["Plastik", "Cam", "Kagit"]\n\ndef detect_waste(frame):\n    img = cv2.resize(frame, (224, 224))\n    img = np.asarray(img, dtype=np.float32).reshape(1, 224, 224, 3)\n    img = (img / 127.5) - 1\n    prediction = model.predict(img)\n    return class_names[np.argmax(prediction)]\n\nprint("${project.title} - YZ Modülü Aktif!");`;
+
+      const defaultDevLogs = [
+        { date: '2026-04-02', title: 'Teachable Machine Model Eğitimi Tamamlandı', desc: '500+ Atık fotoğrafı ile eğitilen model %94 doğruluk oranına ulaştı.' },
+        { date: '2026-03-19', title: 'Veri Seti Toplama & Etiketleme', desc: 'Plastik, Cam ve Kağıt fotoğrafları çekildi ve sınıflandırıldı.' },
+        { date: '2026-03-05', title: 'YZ Etiği Belgesi ve Proje Konusu Seçimi', desc: 'Proje çalışma takvimi onaylandı ve danışman öğretmene sunuldu.' }
+      ];
+
+      const defaultWeeklySteps = [
+        { week: 1, title: 'Hafta 1: YZ Etiği & Proje Konusu Seçimi', date: '2026-03-05', status: 'done', note: 'Proje konusu onaylandı, etik ilke belgesi hazırlandı.', files: ['etik_kurallar.pdf', 'fikir_taslagi.docx'] },
+        { week: 2, title: 'Hafta 2: Veri Seti Toplama & Etiketleme', date: '2026-03-19', status: 'done', note: '500+ Plastik, Cam ve Kağıt fotoğrafı etiketlendi.', files: ['atik_gorselleri_v1.zip'] },
+        { week: 3, title: 'Hafta 3: Teachable Machine / Model Eğitimi', date: '2026-04-02', status: 'active', note: 'Model eğitimi devam ediyor, %94 doğruluk oranına ulaşıldı.', files: ['model.json', 'metadata.json'], link: 'https://teachablemachine.withgoogle.com/models/sample-ai-model/' },
+        { week: 4, title: 'Hafta 4: mBlock YZ Eklentisi Entegrasyonu', date: '2026-04-16', status: 'pending', note: 'Model blokları mBlock kodlarına bağlanacak.', files: [] },
+        { week: 5, title: 'Hafta 5: Prototip Saha Testleri & Hata Ayıklama', date: '2026-04-30', status: 'pending', note: 'Servo motor ve kamera tepki süresi ölçülecek.', files: [] },
+        { week: 6, title: 'Hafta 6: Afiş Tasarımı & Tanıtım Videosu', date: '2026-05-14', status: 'pending', note: '3 dakikalık uygulama tanıtım videosu çekilecek.', files: [] },
+        { week: 7, title: 'Hafta 7: Final Raporu Teslimi', date: '2026-05-20', status: 'pending', note: 'Şartnameye uygun PDF raporu yüklenecek.', files: [] },
+        { week: 8, title: 'Hafta 8: Jüri Sunumu & Sergi', date: '2026-06-10', status: 'pending', note: 'Final jüri sunumu gerçekleşecek.', files: [] }
+      ];
+
+      if (!project.weeklySteps || project.weeklySteps.length === 0) project.weeklySteps = defaultWeeklySteps;
+      if (!project.weeklyCode) project.weeklyCode = defaultWeeklyCode;
+      if (!project.devLogs || project.devLogs.length === 0) project.devLogs = defaultDevLogs;
+      if (!project.assignedComponents) project.assignedComponents = [];
+    }
+
+    const defaultWeeklySteps = [
+      { week: 1, title: 'Hafta 1: YZ Etiği & Proje Konusu Seçimi', date: '2026-03-05', status: 'done', note: 'Proje konusu onaylandı, etik ilke belgesi hazırlandı.', files: ['etik_kurallar.pdf', 'fikir_taslagi.docx'] },
+      { week: 2, title: 'Hafta 2: Veri Seti Toplama & Etiketleme', date: '2026-03-19', status: 'done', note: '500+ Plastik, Cam ve Kağıt fotoğrafı etiketlendi.', files: ['atik_gorselleri_v1.zip'] },
+      { week: 3, title: 'Hafta 3: Teachable Machine / Model Eğitimi', date: '2026-04-02', status: 'active', note: 'Model eğitimi devam ediyor, %94 doğruluk oranına ulaşıldı.', files: ['model.json', 'metadata.json'], link: 'https://teachablemachine.withgoogle.com/models/sample-ai-model/' },
+      { week: 4, title: 'Hafta 4: mBlock YZ Eklentisi Entegrasyonu', date: '2026-04-16', status: 'pending', note: 'Model blokları mBlock kodlarına bağlanacak.', files: [] },
+      { week: 5, title: 'Hafta 5: Prototip Saha Testleri & Hata Ayıklama', date: '2026-04-30', status: 'pending', note: 'Servo motor ve kamera tepki süresi ölçülecek.', files: [] },
+      { week: 6, title: 'Hafta 6: Afiş Tasarımı & Tanıtım Videosu', date: '2026-05-14', status: 'pending', note: '3 dakikalık uygulama tanıtım videosu çekilecek.', files: [] },
+      { week: 7, title: 'Hafta 7: Final Raporu Teslimi', date: '2026-05-20', status: 'pending', note: 'Şartnameye uygun PDF raporu yüklenecek.', files: [] },
+      { week: 8, title: 'Hafta 8: Jüri Sunumu & Sergi', date: '2026-06-10', status: 'pending', note: 'Final jüri sunumu gerçekleşecek.', files: [] }
+    ];
+
+    if (!project.code) project.code = defaultWeeklyCode;
+    if (!project.devLogs || project.devLogs.length === 0) project.devLogs = defaultDevLogs;
+    if (!project.assignedComponents) project.assignedComponents = [];
+    if (!project.weeklySteps || project.weeklySteps.length === 0) project.weeklySteps = defaultWeeklySteps;
+
+    function renderWeeklyWorkspace() {
+      const comp = appData.competitions.find(c => c.id === project.competitionId);
+      const tasks = appData.tasks.filter(t => t.projectId === project.id);
+      const students = appData.students.filter(s => project.assignedStudents && project.assignedStudents.includes(s.id));
+      const weeklySteps = project.weeklySteps;
+
+      const completedWeeks = weeklySteps.filter(w => w.status === 'done').length;
+      const activeWeekObj = weeklySteps.find(w => w.status === 'active') || weeklySteps[0];
+      const progressPercent = Math.round((completedWeeks / weeklySteps.length) * 100);
+
+      const container = document.getElementById('weekly-workspace-container');
+
+      container.innerHTML = `
+        <!-- HERO WORKSPACE HEADER -->
+        <div class="workspace-header" style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-lg); padding: 24px; margin-bottom: 24px;">
+          <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 16px;">
+            <div>
+              <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 8px;">
+                <span class="badge-status status-coding" style="font-size: 0.85rem; font-weight: 800;">
+                  ⚡ HAFTALIK SÜREÇLİ PROJE WORKSPACE
+                </span>
+                <span style="font-size: 0.85rem; color: var(--text-muted); font-weight: 600;">ID: ${escapeHtml(project.id)}</span>
+              </div>
+              <h1 style="font-size: 2.2rem; font-weight: 800; color: var(--text-main); margin-bottom: 6px;">${escapeHtml(project.title)}</h1>
+              <p style="color: var(--text-muted); font-size: 0.95rem; font-weight: 500;">
+                🏆 Yarışma: <strong style="color: var(--text-main);">${comp ? escapeHtml(comp.title) : 'Genel Proje'}</strong> | Kategori: <strong style="color: var(--text-main);">${escapeHtml(project.category)}</strong>
+              </p>
+            </div>
+
+            <!-- HAFTALIK İLERLEME KARTI -->
+            <div style="background: var(--bg-card-inner); padding: 16px 24px; border-radius: var(--radius-md); border: 1px solid var(--border-color); text-align: right;">
+              <div style="font-size: 0.76rem; color: var(--text-muted); font-weight: 700; text-transform: uppercase;">SÜREÇ AŞAMASI</div>
+              <div style="font-size: 1.8rem; font-weight: 800; color: var(--accent-cyan); margin-top: 2px;">
+                ${activeWeekObj ? activeWeekObj.title.split(':')[0] : 'Süreç'}
+              </div>
+              <div style="font-size: 0.82rem; color: var(--text-muted); margin-top: 4px; font-weight: 600;">
+                ${completedWeeks} / ${weeklySteps.length} Hafta Tamamlandı (%${progressPercent})
+              </div>
+              <div class="progress-bar-bg" style="width: 180px; margin-top: 8px;">
+                <div class="progress-bar-fill" style="width: ${progressPercent}%;"></div>
+              </div>
+            </div>
+          </div>
+
+          <p style="margin-top: 18px; font-size: 0.92rem; color: var(--text-main); line-height: 1.5; background: var(--bg-card-inner); padding: 12px 16px; border-radius: var(--radius-md); border: 1px solid var(--border-color);">
+            📌 <strong>Süreç Açıklaması:</strong> Bu proje haftalık müfredat ve sprint teslim takibi esasına dayanır. Danışman öğretmen her hafta teslim edilen kod, veri seti ve görevleri kontrol eder.
+          </p>
+        </div>
+
+        <!-- GRID LAYOUT -->
+        <div class="grid-2" style="margin-bottom: 24px;">
+          
+          <!-- 1. TAKIM VE SORUMLULAR -->
+          <div class="card">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; flex-wrap: wrap; gap: 10px;">
+              <h3 style="font-size: 1.15rem; font-weight: 800; color: var(--text-main); display: flex; align-items: center; gap: 8px;">
+                👥 Proje Ekibi & Takım Rolleri
+              </h3>
+              <button class="btn btn-sm btn-primary admin-only" onclick="openEditTeamModal()">✏️ Ekibi Düzenle</button>
+            </div>
+            <div style="display: flex; flex-direction: column; gap: 10px;">
+              <div style="background: var(--bg-card-inner); padding: 10px 14px; border-radius: var(--radius-md); border: 1px solid var(--border-color);">
+                <div style="font-size: 0.72rem; color: var(--text-muted); font-weight: 700;">DANIŞMAN ÖĞRETMEN</div>
+                <div style="font-weight: 800; color: var(--accent-cyan); font-size: 0.98rem; margin-top: 2px;">${project.captain || 'Bilgisayar Öğretmeni'}</div>
+              </div>
+
+              ${students.length > 0 ? students.map(s => `
+                <div style="background: var(--bg-card-inner); padding: 10px 14px; border-radius: var(--radius-md); border: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center;">
+                  <div>
+                    <div style="font-weight: 800; color: var(--text-main); font-size: 0.92rem;">${s.fullName}</div>
+                    <div style="font-size: 0.78rem; color: var(--text-muted); margin-top: 2px;">${s.grade} • ${s.role}</div>
+                  </div>
+                </div>
+              `).join('') : '<div style="font-size:0.85rem; color:var(--text-muted);">Öğrenci atandı.</div>'}
+            </div>
+          </div>
+
+          <!-- 2. YAPAY ZEKA & MBLOCK DOSYA HAVUZU -->
+          <div class="card">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; flex-wrap: wrap; gap: 10px;">
+              <h3 style="font-size: 1.15rem; font-weight: 800; color: var(--text-main); display: flex; align-items: center; gap: 8px;">
+                📦 Donanım & Malzeme Listesi (BOM)
+              </h3>
+              <button class="btn btn-sm btn-primary admin-only" onclick="openEditBomModal()">+ Malzeme Ekle (Envanterden)</button>
+            </div>
+            <div class="inventory-table-container">
+              <table class="table bom-table">
+                <thead>
+                  <tr>
+                    <th>PARÇA / DONANIM ADI</th>
+                    <th>MİKTAR</th>
+                    <th>İŞLEM</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${project.assignedComponents && project.assignedComponents.length > 0 ? project.assignedComponents.map((c, idx) => `
+                    <tr>
+                      <td style="font-weight: 700; color: var(--text-main);">${c.name}</td>
+                      <td><strong style="color: var(--accent-cyan); font-size: 0.95rem;">${c.qty} Adet</strong></td>
+                      <td>
+                        <button class="btn btn-sm btn-danger admin-only" style="padding: 2px 8px; font-size: 0.75rem;" onclick="deleteBomItem(${idx})">Sil</button>
+                      </td>
+                    </tr>
+                  `).join('') : `
+                    <tr><td colspan="3" style="text-align:center; color:var(--text-muted);">Malzeme eklenmedi.</td></tr>
+                  `}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- 3. HAFTALIK MÜFREDAT VE SÜREÇ ÇİZELGESİ (WEEKLY ROADMAP) -->
+        <div class="card" style="margin-bottom: 24px;">
+          <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+            <h3 style="font-size: 1.25rem; font-weight: 800; color: var(--text-main);">🗓️ Haftalık Müfredat & İlerleme Çizelgesi</h3>
+            <div style="display: flex; gap: 8px; align-items: center;">
+              <button class="btn btn-sm btn-primary admin-only" onclick="openAddWeekModal()">+ Yeni Hafta Adımı Ekle</button>
+              <span style="font-size: 0.82rem; color: var(--text-muted); font-weight: 600;">${weeklySteps.length} Haftalık Süreç</span>
+            </div>
+          </div>
+
+          <div class="weekly-timeline">
+            ${weeklySteps.map((step, idx) => `
+              <div class="week-card ${step.status === 'active' ? 'active-week' : step.status === 'done' ? 'completed-week' : ''}">
+                <div class="week-header">
+                  <div class="week-title">
+                    <span>${step.status === 'done' ? '✅' : step.status === 'active' ? '⚡' : '⏳'}</span>
+                    <span>${step.title}</span>
+                  </div>
+                  <div style="display: flex; align-items: center; gap: 10px;">
+                    <span style="font-size: 0.78rem; font-weight: 700; color: ${step.status === 'done' ? 'var(--accent-emerald)' : step.status === 'active' ? '#38bdf8' : 'var(--text-muted)'};">
+                      ${step.status === 'done' ? 'TAMAMLANDI' : step.status === 'active' ? 'AKTİF SÜREÇ' : 'BEKLİYOR'}
+                    </span>
+                    <span style="font-size: 0.78rem; color: var(--accent-cyan); font-weight: 700;">📅 ${formatDate(step.date)}</span>
+                    <button class="btn btn-sm btn-secondary admin-only" style="padding: 2px 8px; font-size: 0.75rem;" onclick="openEditWeekModal(${idx})">✏️ Düzenle</button>
+                  </div>
+                </div>
+
+                <div class="week-body">
+                  <div style="font-size: 0.88rem; color: var(--text-main); font-weight: 600;">
+                    📝 Danışman & Takım Notu: <span style="color: var(--text-muted); font-weight: 400;">${step.note}</span>
+                  </div>
+
+                  ${step.files && step.files.length > 0 ? `
+                    <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                      <span style="font-size: 0.78rem; color: var(--text-muted); font-weight: 700;">Teslim Edilenler:</span>
+                      ${step.files.map(f => `<span class="file-chip">📄 ${f}</span>`).join('')}
+                    </div>
+                  ` : ''}
+
+                  ${step.link ? `
+                    <div style="font-size: 0.82rem;">
+                      🔗 <a href="${step.link}" target="_blank" style="color: #38bdf8; font-weight: 700; text-decoration: none;">Model Bağlantısını İncele ↗</a>
+                    </div>
+                  ` : ''}
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+
+        <!-- 4. 💻 KODLAR SEKMESİ & ALGORİTMA -->
+        <div class="card" style="margin-bottom: 24px;">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; flex-wrap: wrap; gap: 10px;">
+            <h3 style="font-size: 1.2rem; font-weight: 800; color: var(--text-main);">💻 Proje Kodları & Algoritma</h3>
+            <button class="btn btn-sm btn-primary admin-only" onclick="openEditCodeModal()">✏️ Kodları Düzenle</button>
+          </div>
+          <pre style="background: #0f172a; color: #38bdf8; padding: 16px; border-radius: var(--radius-md); border: 1px solid var(--border-color); font-family: monospace; font-size: 0.88rem; overflow-x: auto; max-height: 400px; line-height: 1.5;"><code>${project.code}</code></pre>
+        </div>
+
+        <!-- 5. DEVLOG TIMELINE -->
+        <div class="card">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px; flex-wrap: wrap; gap: 10px;">
+            <h3 style="font-size: 1.2rem; font-weight: 800; color: var(--text-main);">📖 Atölye Gelişim Günlüğü (DevLog)</h3>
+            <button class="btn btn-sm btn-primary admin-only" onclick="openAddDevlogModal()">+ Yeni Günlük Kaydı Ekle</button>
+          </div>
+          <div class="devlog-timeline">
+            ${project.devLogs.map((log, idx) => `
+              <div class="devlog-item">
+                <div style="display: flex; justify-content: space-between; align-items: flex-start;">
+                  <div style="font-size: 0.78rem; color: var(--accent-cyan); font-weight: 800;">📅 ${formatDate(log.date)}</div>
+                  <button class="btn btn-sm btn-secondary admin-only" style="padding: 2px 8px; font-size: 0.75rem;" onclick="openEditDevlogModal(${idx})">✏️ Düzenle</button>
+                </div>
+                <div style="font-weight: 800; color: var(--text-main); font-size: 1rem; margin-top: 2px;">${log.title}</div>
+                <div style="font-size: 0.88rem; color: var(--text-muted); margin-top: 6px; line-height: 1.5;">${log.desc}</div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    function closeModals() {
+      document.querySelectorAll('.modal-backdrop').forEach(m => m.classList.remove('active'));
+    }
+
+    function openEditCodeModal() {
+      document.getElementById('code-editor-input').value = project.code || '';
+      document.getElementById('modal-edit-code').classList.add('active');
+    }
+
+    function saveCodeFromModal(e) {
+      e.preventDefault();
+      const newCode = document.getElementById('code-editor-input').value;
+      project.code = newCode;
+      saveStoredData(appData);
+      closeModals();
+      renderWeeklyWorkspace();
+    }
+
+    function openAddDevlogModal() {
+      document.getElementById('devlog-modal-title').textContent = 'Yeni Gelişim Günlüğü Kaydı';
+      document.getElementById('devlog-edit-index').value = '';
+      document.getElementById('devlog-date').value = new Date().toISOString().split('T')[0];
+      document.getElementById('devlog-title').value = '';
+      document.getElementById('devlog-desc').value = '';
+      document.getElementById('modal-edit-devlog').classList.add('active');
+    }
+
+    function openEditDevlogModal(idx) {
+      const log = project.devLogs[idx];
+      if (!log) return;
+      document.getElementById('devlog-modal-title').textContent = 'Gelişim Günlüğü Düzenle';
+      document.getElementById('devlog-edit-index').value = idx;
+      document.getElementById('devlog-date').value = log.date;
+      document.getElementById('devlog-title').value = log.title;
+      document.getElementById('devlog-desc').value = log.desc || '';
+      document.getElementById('modal-edit-devlog').classList.add('active');
+    }
+
+    function saveDevlogFromModal(e) {
+      e.preventDefault();
+      const idx = document.getElementById('devlog-edit-index').value;
+      const date = document.getElementById('devlog-date').value;
+      const title = document.getElementById('devlog-title').value.trim();
+      const desc = document.getElementById('devlog-desc').value.trim();
+
+      if (idx !== '') {
+        project.devLogs[idx] = { date, title, desc };
+      } else {
+        project.devLogs.unshift({ date, title, desc });
+      }
+
+      saveStoredData(appData);
+      closeModals();
+      renderWeeklyWorkspace();
+    }
+
+    function openEditBomModal() {
+      const selectEl = document.getElementById('bom-inventory-select');
+      const invItems = appData.inventory || [];
+
+      selectEl.innerHTML = '<option value="">-- Atölye Envanterinden Seçin veya Manuel Yazın --</option>' +
+        invItems.map(item => {
+          const rem = item.totalStock - item.usedStock;
+          return `<option value="${item.id}" ${rem <= 0 ? 'disabled' : ''}>${item.name} (${item.category} - Kalan: ${rem} ${item.unit})</option>`;
+        }).join('');
+
+      document.getElementById('bom-name').value = '';
+      document.getElementById('bom-qty').value = 1;
+      document.getElementById('bom-stock-hint').textContent = '';
+      document.getElementById('modal-edit-bom').classList.add('active');
+    }
+
+    function onSelectInventoryItem(invId) {
+      if (!invId) return;
+      const item = appData.inventory.find(i => i.id === invId);
+      if (item) {
+        const rem = item.totalStock - item.usedStock;
+        document.getElementById('bom-name').value = item.name;
+        document.getElementById('bom-qty').max = rem;
+        document.getElementById('bom-stock-hint').textContent = `(Envanterdeki Kalan Stok: ${rem} ${item.unit})`;
+      }
+    }
+
+    function saveBomItemFromModal(e) {
+      e.preventDefault();
+      const name = document.getElementById('bom-name').value.trim();
+      const qty = parseInt(document.getElementById('bom-qty').value) || 1;
+
+      // Malzemeyi Envanter verisinde bul ve kullanılan stoğu artır
+      const invItem = appData.inventory.find(i => i.name.toLowerCase().trim() === name.toLowerCase().trim());
+      if (invItem) {
+        invItem.usedStock = (invItem.usedStock || 0) + qty;
+      }
+
+      // Projeye malzeme ekle: Eğer bu isimde malzeme projede zaten varsa miktarını artır!
+      const existingComp = project.assignedComponents.find(c => c.name.toLowerCase().trim() === name.toLowerCase().trim());
+      let totalProjectQty = qty;
+      if (existingComp) {
+        existingComp.qty += qty;
+        totalProjectQty = existingComp.qty;
+      } else {
+        project.assignedComponents.push({ name, qty });
+      }
+
+      if (invItem) {
+        if (!invItem.assignedProjects) invItem.assignedProjects = [];
+        invItem.assignedProjects = invItem.assignedProjects.filter(p => !p.includes(project.title));
+        invItem.assignedProjects.push(`${project.title} (${totalProjectQty} ${invItem.unit})`);
+      }
+
+      saveStoredData(appData);
+      closeModals();
+      renderWeeklyWorkspace();
+    }
+
+    function deleteBomItem(idx) {
+      if (confirm('Bu malzemeyi listeden çıkarmak istediğinize emin misiniz? (Envanter stoğu geri düşülecektir)')) {
+        const comp = project.assignedComponents[idx];
+        if (comp) {
+          const invItem = appData.inventory.find(i => i.name.toLowerCase().trim() === comp.name.toLowerCase().trim());
+          if (invItem) {
+            invItem.usedStock = Math.max(0, (invItem.usedStock || 0) - comp.qty);
+            if (invItem.assignedProjects) {
+              invItem.assignedProjects = invItem.assignedProjects.filter(p => !p.includes(project.title));
+            }
+          }
+        }
+        project.assignedComponents.splice(idx, 1);
+        saveStoredData(appData);
+        renderWeeklyWorkspace();
+      }
+    }
+
+    function openEditTeamModal() {
+      document.getElementById('team-captain-input').value = project.captain || '';
+      const container = document.getElementById('team-students-checkboxes');
+      const assigned = project.assignedStudents || [];
+
+      container.innerHTML = appData.students.map(s => `
+        <label style="display: flex; align-items: center; gap: 8px; font-size: 0.88rem; cursor: pointer;">
+          <input type="checkbox" class="team-stud-chk" value="${s.id}" ${assigned.includes(s.id) ? 'checked' : ''}>
+          <span><strong>${s.fullName}</strong> (${s.grade})</span>
+        </label>
+      `).join('');
+
+      document.getElementById('modal-edit-team').classList.add('active');
+    }
+
+    function saveTeamFromModal(e) {
+      e.preventDefault();
+      const captain = document.getElementById('team-captain-input').value.trim();
+      const selectedStuds = Array.from(document.querySelectorAll('.team-stud-chk:checked')).map(c => c.value);
+
+      project.captain = captain;
+      project.assignedStudents = selectedStuds;
+
+      saveStoredData(appData);
+      closeModals();
+      renderWeeklyWorkspace();
+    }
+
+    function openAddWeekModal() {
+      document.getElementById('week-modal-title').textContent = 'Yeni Hafta Süreç Adımı Ekle';
+      document.getElementById('week-edit-index').value = '';
+      document.getElementById('week-title').value = `Hafta ${project.weeklySteps.length + 1}: `;
+      document.getElementById('week-date').value = new Date().toISOString().split('T')[0];
+      document.getElementById('week-status').value = 'pending';
+      document.getElementById('week-note').value = '';
+      document.getElementById('week-files').value = '';
+      document.getElementById('week-link').value = '';
+      document.getElementById('modal-edit-week').classList.add('active');
+    }
+
+    function openEditWeekModal(idx) {
+      const step = project.weeklySteps[idx];
+      if (!step) return;
+      document.getElementById('week-modal-title').textContent = 'Haftalık Süreç Adımı Düzenle';
+      document.getElementById('week-edit-index').value = idx;
+      document.getElementById('week-title').value = step.title;
+      document.getElementById('week-date').value = step.date;
+      document.getElementById('week-status').value = step.status;
+      document.getElementById('week-note').value = step.note || '';
+      document.getElementById('week-files').value = step.files ? step.files.join(', ') : '';
+      document.getElementById('week-link').value = step.link || '';
+      document.getElementById('modal-edit-week').classList.add('active');
+    }
+
+    function saveWeekStepFromModal(e) {
+      e.preventDefault();
+      const idx = document.getElementById('week-edit-index').value;
+      const title = document.getElementById('week-title').value.trim();
+      const date = document.getElementById('week-date').value;
+      const status = document.getElementById('week-status').value;
+      const note = document.getElementById('week-note').value.trim();
+      const filesRaw = document.getElementById('week-files').value.trim();
+      const files = filesRaw ? filesRaw.split(',').map(f => f.trim()).filter(Boolean) : [];
+      const link = document.getElementById('week-link').value.trim();
+
+      const updatedObj = { title, date, status, note, files, link };
+
+      if (idx !== '') {
+        project.weeklySteps[idx] = updatedObj;
+      } else {
+        project.weeklySteps.push(updatedObj);
+      }
+
+      // Projenin toplam tamamlanma oranını otomatik hesapla
+      const doneCount = project.weeklySteps.filter(w => w.status === 'done').length;
+      project.progress = Math.round((doneCount / project.weeklySteps.length) * 100);
+
+      saveStoredData(appData);
+      closeModals();
+      renderWeeklyWorkspace();
+    }
+
+    renderWeeklyWorkspace();
+  </script>
+</body>
+</html>

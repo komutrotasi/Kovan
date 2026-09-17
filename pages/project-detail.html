@@ -1,0 +1,696 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Proje Çalışma Sayfası | Kovan</title>
+  <link rel="shortcut icon" href="../favicon.ico" type="image/x-icon">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../css/style.css">
+  <style>
+    .workspace-header {
+      background: var(--hero-bg);
+      border: 1px solid var(--border-glow);
+      border-radius: var(--radius-lg);
+      padding: 28px;
+      margin-bottom: 24px;
+      position: relative;
+    }
+    .devlog-timeline {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      position: relative;
+      padding-left: 20px;
+      border-left: 2px solid var(--primary);
+    }
+    .devlog-item {
+      background: var(--bg-card-inner);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-md);
+      padding: 14px 18px;
+      position: relative;
+    }
+    .devlog-item::before {
+      content: '';
+      position: absolute;
+      left: -27px;
+      top: 18px;
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: var(--accent-cyan);
+      box-shadow: 0 0 10px var(--accent-cyan);
+    }
+    .bom-table th, .bom-table td {
+      padding: 12px 16px;
+      font-size: 0.88rem;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- APP HEADER -->
+  <header class="app-header">
+    <div class="header-container">
+      <a href="../index.html" class="brand-logo">
+        <div class="brand-icon">
+          <img src="../images/kovan-logo.png" alt="Kovan Logo">
+        </div>
+        <div>
+          <div class="brand-title">Kovan</div>
+          <div class="brand-subtitle">Fikirden Koda, Koddan Şampiyonluğa</div>
+        </div>
+      </a>
+
+      <div class="header-actions">
+        <a href="../index.html" class="btn btn-sm btn-secondary">← Ana Panoya Dön</a>
+        <button class="btn btn-sm btn-primary" onclick="window.print()">🖨️ Proje Raporunu Yazdır</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="main-wrapper">
+    <div id="project-detail-container">
+      <!-- JS Dynamic Render -->
+    </div>
+  </main>
+
+  <!-- MODAL: KOD DÜZENLEME (ADMIN ONLY) -->
+  <div class="modal-backdrop" id="modal-edit-code">
+    <div class="modal-card" style="max-width: 700px;">
+      <div class="modal-header">
+        <h3 class="modal-title">💻 Proje Kodlarını Düzenle (Yönetici)</h3>
+        <button class="modal-close" onclick="closeModals()">&times;</button>
+      </div>
+      <form onsubmit="saveCodeFromModal(event)">
+        <div class="modal-body">
+          <div class="form-group">
+            <label>Kaynak Kod / Algoritma Metni (C++, Python, mBlock vb.)</label>
+            <textarea class="form-control" id="code-editor-input" rows="14" style="font-family: monospace; font-size: 0.88rem; background: #0f172a; color: #38bdf8;" required></textarea>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" onclick="closeModals()">İptal</button>
+          <button type="submit" class="btn btn-primary">Kaydet</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: GELİŞİM GÜNLÜĞÜ DÜZENLEME / EKLEME (ADMIN ONLY) -->
+  <div class="modal-backdrop" id="modal-edit-devlog">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 class="modal-title" id="devlog-modal-title">📖 Gelişim Günlüğü Kaydı</h3>
+        <button class="modal-close" onclick="closeModals()">&times;</button>
+      </div>
+      <form onsubmit="saveDevlogFromModal(event)">
+        <div class="modal-body">
+          <input type="hidden" id="devlog-edit-index">
+
+          <div class="form-group">
+            <label>Tarih *</label>
+            <input type="date" class="form-control" id="devlog-date" required>
+          </div>
+
+          <div class="form-group">
+            <label>Başlık / İşlem *</label>
+            <input type="text" class="form-control" id="devlog-title" placeholder="Örn: Motor Testleri Tamamlandı" required>
+          </div>
+
+          <div class="form-group">
+            <label>Detaylı Açıklama & Notlar</label>
+            <textarea class="form-control" id="devlog-desc" rows="3" placeholder="Açıklama girin..."></textarea>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" onclick="closeModals()">İptal</button>
+          <button type="submit" class="btn btn-primary">Kaydet</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: MALZEME LISTESI (BOM) DÜZENLEME (ADMIN ONLY) -->
+  <div class="modal-backdrop" id="modal-edit-bom">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 class="modal-title">📦 Donanım & Malzeme Ekle / Düzenle</h3>
+        <button class="modal-close" onclick="closeModals()">&times;</button>
+      </div>
+      <form onsubmit="saveBomItemFromModal(event)">
+        <div class="modal-body">
+          <div class="form-group">
+            <label>📦 Atölye Envanterinden Malzeme Seç</label>
+            <select class="form-control" id="bom-inventory-select" onchange="onSelectInventoryItem(this.value)">
+              <!-- Populated via JS -->
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Parça / Donanım Adı *</label>
+            <input type="text" class="form-control" id="bom-name" placeholder="Örn: STM32F401 BlackPill Geliştirme Kartı" required>
+          </div>
+          <div class="form-group">
+            <label>Miktar (Adet) * <span id="bom-stock-hint" style="font-size: 0.78rem; color: var(--accent-cyan); font-weight: 700;"></span></label>
+            <input type="number" class="form-control" id="bom-qty" min="1" value="1" required>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" onclick="closeModals()">İptal</button>
+          <button type="submit" class="btn btn-primary">Envanterden Düş ve Kaydet</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: EKİP DÜZENLEME (ADMIN ONLY) -->
+  <div class="modal-backdrop" id="modal-edit-team">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 class="modal-title">👥 Proje Ekibi ve Danışman Düzenle</h3>
+        <button class="modal-close" onclick="closeModals()">&times;</button>
+      </div>
+      <form onsubmit="saveTeamFromModal(event)">
+        <div class="modal-body">
+          <div class="form-group">
+            <label>Danışman Öğretmen / Takım Kaptanı *</label>
+            <input type="text" class="form-control" id="team-captain-input" placeholder="Örn: Öğr. Ahmet Yılmaz" required>
+          </div>
+          <div class="form-group">
+            <label>Atölye Öğrencileri Seçimi (Çoklu Seçim)</label>
+            <div id="team-students-checkboxes" style="display: flex; flex-direction: column; gap: 8px; max-height: 180px; overflow-y: auto; background: var(--bg-card-inner); padding: 10px; border-radius: var(--radius-md); border: 1px solid var(--border-color);">
+              <!-- Checkboxes rendered via JS -->
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" onclick="closeModals()">İptal</button>
+          <button type="submit" class="btn btn-primary">Kaydet</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: YENİ PROJE GÖREVİ EKLE (ADMIN ONLY) -->
+  <div class="modal-backdrop" id="modal-add-project-task">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 class="modal-title">📋 Bu Projeye Görev Ekle</h3>
+        <button class="modal-close" onclick="closeModals()">&times;</button>
+      </div>
+      <form onsubmit="saveProjectTaskFromModal(event)">
+        <div class="modal-body">
+          <div class="form-group">
+            <label>Görev Başlığı *</label>
+            <input type="text" class="form-control" id="ptask-title" placeholder="Örn: Sensör PID Algoritması Kalibrasyonu" required>
+          </div>
+
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+            <div class="form-group">
+              <label>Disiplin *</label>
+              <select class="form-control" id="ptask-discipline" required>
+                <option value="software">🔵 Yazılım</option>
+                <option value="mechanic">🟡 Mekanik</option>
+                <option value="electric">🟢 Elektronik</option>
+                <option value="report">🟣 Rapor</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>Öncelik</label>
+              <select class="form-control" id="ptask-priority">
+                <option value="dusuk">🟢 Düşük</option>
+                <option value="orta" selected>🔵 Orta</option>
+                <option value="yuksek">🟡 Yüksek</option>
+                <option value="acil">🔴 ACİL</option>
+              </select>
+            </div>
+          </div>
+
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+            <div class="form-group">
+              <label>Sorumlu Kişi</label>
+              <select class="form-control" id="ptask-assigned"></select>
+            </div>
+            <div class="form-group">
+              <label>Son Teslim Tarihi</label>
+              <input type="date" class="form-control" id="ptask-duedate">
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" onclick="closeModals()">İptal</button>
+          <button type="submit" class="btn btn-primary">Görev Ekle</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="../js/data/projects-data.js"></script>
+  <script src="../js/demo-data.js"></script>
+  <script>
+    function initAdmin() {
+      const isAdmin = localStorage.getItem('atolye_pro_is_admin') === 'true';
+      if (isAdmin) document.body.classList.add('is-admin');
+    }
+    initAdmin();
+
+    function getStoredData() {
+      const saved = localStorage.getItem('atolye_pro_store_v9') || localStorage.getItem('atolye_pro_store_v8') || localStorage.getItem('atolye_pro_store_v7');
+      if (saved) {
+        try {
+          const parsed = JSON.parse(saved);
+          if (parsed && parsed.projects) return parsed;
+        } catch(e) {}
+      }
+      return typeof INITIAL_DEMO_DATA !== 'undefined' ? INITIAL_DEMO_DATA : { projects: [], tasks: [], competitions: [], inventory: [], students: [] };
+    }
+
+    function saveStoredData(data) {
+      localStorage.setItem('atolye_pro_store_v9', JSON.stringify(data));
+    }
+
+    function formatDateTR(dateStr) {
+      if (!dateStr) return '';
+      const parts = dateStr.split('-');
+      if (parts.length === 3) return `${parts[2]}.${parts[1]}.${parts[0]}`;
+      return dateStr;
+    }
+
+    function escapeHtml(str) {
+      if (str === null || str === undefined) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+
+    const appData = getStoredData();
+    const urlParams = new URLSearchParams(window.location.search);
+    let projectId = urlParams.get('id') || (appData.projects && appData.projects.length > 0 ? appData.projects[0].id : null);
+
+    let project = (appData.projects && appData.projects.length > 0) 
+      ? (appData.projects.find(p => p.id === projectId) || appData.projects[0])
+      : null;
+
+    if (!project) {
+      document.addEventListener('DOMContentLoaded', () => {
+        const container = document.getElementById('project-detail-container');
+        if (container) {
+          container.innerHTML = `
+            <div style="text-align: center; padding: 60px 20px; background: var(--bg-card); border-radius: 16px; border: 1px dashed var(--border-color); margin: 40px auto; max-width: 600px;">
+              <div style="font-size: 3.5rem; margin-bottom: 16px;">🤖</div>
+              <h2 style="font-size: 1.3rem; font-weight: 800; color: var(--text-main); margin-bottom: 8px;">Görüntülenecek Proje Bulunamadı</h2>
+              <p style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 24px; line-height: 1.5;">Sistem şu anda boş şablon durumundadır veya seçilen proje kaydı mevcut değildir.</p>
+              <div style="display: flex; gap: 12px; justify-content: center; flex-wrap: wrap;">
+                <a href="../index.html" class="btn btn-primary">🏠 Ana Sayfaya Dön</a>
+                <a href="../admin.html" class="btn btn-secondary">💾 Yönetim Paneli & Örnek Veri</a>
+              </div>
+            </div>
+          `;
+        }
+      });
+    } else {
+      const defaultCode = `// ${project.title} - Ana Algoritma ve Sensör Kodu\n#include <Arduino.h>\n\nvoid setup() {\n  Serial.begin(115200);\n  pinMode(LED_BUILTIN, OUTPUT);\n  Serial.println("${project.title} Başlatıldı!");\n}\n\nvoid loop() {\n  digitalWrite(LED_BUILTIN, HIGH);\n  delay(500);\n  digitalWrite(LED_BUILTIN, LOW);\n  delay(500);\n}`;
+
+      const defaultDevLogs = [
+        { date: '2026-04-10', title: 'Şasi Montajı ve Motor Testleri', desc: '3D yazıcıdan basılan ana şasi üzerine motorlar monte edildi. Voltaj değerleri test edildi.' },
+        { date: '2026-04-02', title: 'Sensör Dizilimi & Pin Bağlantıları', desc: 'Mikrokontrolcü bağlantı şeması çizildi. Sensör okuma süreleri optimize edildi.' },
+        { date: '2026-03-18', title: 'Yarışma Şartnamesi İncelemesi', desc: 'Yarışma kuralları incelendi ve Ön Tasarım Raporu taslağı hazırlandı.' }
+      ];
+
+      if (!project.code) project.code = defaultCode;
+      if (!project.devLogs || project.devLogs.length === 0) project.devLogs = defaultDevLogs;
+      if (!project.assignedComponents) project.assignedComponents = [];
+    }
+
+    function renderWorkspace() {
+      const comp = appData.competitions.find(c => c.id === project.competitionId);
+      const tasks = appData.tasks.filter(t => t.projectId === project.id);
+      const students = appData.students.filter(s => project.assignedStudents && project.assignedStudents.includes(s.id));
+
+      const container = document.getElementById('project-detail-container');
+      container.innerHTML = `
+        <!-- HERO WORKSPACE HEADER -->
+        <div class="workspace-header">
+          <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 16px;">
+            <div>
+              <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 8px;">
+                <span class="badge-status status-${escapeHtml(project.status)}">
+                  ${project.status === 'idea' ? '💡 Fikir' : project.status === 'design' ? '✏️ Tasarım' : project.status === 'building' ? '🛠️ Montaj' : project.status === 'coding' ? '💻 Kodlama' : project.status === 'testing' ? '🔍 Test' : '🏆 Hazır!'}
+                </span>
+                <span style="font-size: 0.85rem; color: var(--text-muted); font-weight: 600;">ID: ${escapeHtml(project.id)}</span>
+              </div>
+              <h1 style="font-size: 2.2rem; font-weight: 800; color: var(--text-main); margin-bottom: 6px;">${escapeHtml(project.title)}</h1>
+              <p style="color: var(--text-muted); font-size: 0.95rem; font-weight: 500;">
+                🏆 Hedef Yarışma: <strong style="color: var(--text-main);">${comp ? escapeHtml(comp.title) : 'Genel Proje'}</strong> | Kategori: <strong style="color: var(--text-main);">${escapeHtml(project.category)}</strong>
+              </p>
+            </div>
+
+            <div style="text-align: right; background: var(--bg-card-inner); padding: 14px 22px; border-radius: var(--radius-md); border: 1px solid var(--border-color);">
+              <div style="font-size: 0.78rem; color: var(--text-muted); font-weight: 700; text-transform: uppercase;">PROJE TAMAMLANMA ORANI</div>
+              <div style="font-size: 2.2rem; font-weight: 800; color: var(--accent-cyan);">%${escapeHtml(project.progress)}</div>
+              <div class="progress-bar-bg" style="width: 150px; margin-top: 6px;">
+                <div class="progress-bar-fill" style="width: ${escapeHtml(project.progress)}%;"></div>
+              </div>
+            </div>
+          </div>
+
+          <p style="margin-top: 20px; font-size: 0.95rem; color: var(--text-main); line-height: 1.6; background: var(--bg-card-inner); padding: 14px 18px; border-radius: var(--radius-md); border: 1px solid var(--border-color);">
+            📌 <strong style="color: var(--accent-cyan);">Proje Özeti:</strong> ${escapeHtml(project.description || 'Bu proje için teknik açıklama metni tanımlanmış.')}
+          </p>
+        </div>
+
+        <!-- GRID LAYOUT -->
+        <div class="grid-2" style="margin-bottom: 24px;">
+          
+          <!-- 1. TAKIM VE SORUMLULAR -->
+          <div class="card">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; flex-wrap: wrap; gap: 10px;">
+              <h3 style="font-size: 1.2rem; font-weight: 800; color: var(--text-main); display: flex; align-items: center; gap: 8px;">
+                👥 Proje Ekibi & Görev Dağılımı
+              </h3>
+              <button class="btn btn-sm btn-primary admin-only" onclick="openEditTeamModal()">✏️ Ekibi Düzenle</button>
+            </div>
+            <div style="display: flex; flex-direction: column; gap: 12px;">
+              <div style="background: var(--bg-card-inner); padding: 12px 16px; border-radius: var(--radius-md); border: 1px solid var(--border-color);">
+                <div style="font-size: 0.75rem; color: var(--text-muted); font-weight: 700; text-transform: uppercase;">DANIŞMAN ÖĞRETMEN / KAPTAN</div>
+                <div style="font-weight: 800; color: var(--accent-cyan); font-size: 1rem; margin-top: 2px;">${escapeHtml(project.captain || 'Bilgisayar Öğretmeni')}</div>
+              </div>
+
+              ${students.length > 0 ? students.map(s => `
+                <div style="background: var(--bg-card-inner); padding: 12px 16px; border-radius: var(--radius-md); border: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center;">
+                  <div>
+                    <div style="font-weight: 800; color: var(--text-main); font-size: 0.98rem;">${escapeHtml(s.fullName)}</div>
+                    <div style="font-size: 0.82rem; color: var(--text-muted); margin-top: 2px;">${escapeHtml(s.grade)} • ${escapeHtml(s.role)}</div>
+                  </div>
+                </div>
+              `).join('') : '<div style="font-size:0.88rem; color:var(--text-muted);">Henüz kayıtlı öğrenci atanmadı.</div>'}
+            </div>
+          </div>
+
+          <!-- 2. DONANIM LİSTESİ (BOM) -->
+          <div class="card">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; flex-wrap: wrap; gap: 10px;">
+              <h3 style="font-size: 1.2rem; font-weight: 800; color: var(--text-main); display: flex; align-items: center; gap: 8px;">
+                📦 Donanım & Malzeme Listesi (BOM)
+              </h3>
+              <button class="btn btn-sm btn-primary admin-only" onclick="openEditBomModal()">+ Malzeme Ekle (Envanterden)</button>
+            </div>
+            <div class="inventory-table-container">
+              <table class="table bom-table">
+                <thead>
+                  <tr>
+                    <th>PARÇA / DONANIM ADI</th>
+                    <th>MİKTAR</th>
+                    <th>İŞLEM</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${project.assignedComponents && project.assignedComponents.length > 0 ? project.assignedComponents.map((c, idx) => `
+                    <tr>
+                      <td style="font-weight: 700; color: var(--text-main);">${c.name}</td>
+                      <td><strong style="color: var(--accent-cyan); font-size: 0.95rem;">${c.qty} Adet</strong></td>
+                      <td>
+                        <button class="btn btn-sm btn-danger admin-only" style="padding: 2px 8px; font-size: 0.75rem;" onclick="deleteBomItem(${idx})">Sil</button>
+                      </td>
+                    </tr>
+                  `).join('') : `
+                    <tr><td colspan="3" style="text-align:center; color:var(--text-muted);">Malzeme eklenmedi.</td></tr>
+                  `}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- 3. PROJEYE ÖZEL GÖREV PANOSU -->
+        <div class="card" style="margin-bottom: 24px;">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; flex-wrap: wrap; gap: 10px;">
+            <h3 style="font-size: 1.2rem; font-weight: 800; color: var(--text-main);">📋 Proje Görevleri (${tasks.length})</h3>
+            <div style="display: flex; gap: 8px;">
+              <button class="btn btn-sm btn-primary admin-only" onclick="openAddProjectTaskModal()">+ Görev Ekle</button>
+              <a href="../index.html" class="btn btn-sm btn-secondary">Tüm Görev Panosunu Aç →</a>
+            </div>
+          </div>
+
+          <div class="grid-4">
+            ${tasks.length > 0 ? tasks.map(t => `
+              <div style="background: var(--bg-card-inner); border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 14px; border-left: 4px solid ${t.priority === 'acil' ? 'var(--accent-rose)' : t.priority === 'yuksek' ? 'var(--accent-amber)' : 'var(--primary)'}">
+                <div style="font-size: 0.75rem; color: var(--text-muted); font-weight: 700; margin-bottom: 6px; display: flex; justify-content: space-between;">
+                  <span>${t.discipline === 'software' ? '🔵 Yazılım' : t.discipline === 'mechanic' ? '🟡 Mekanik' : t.discipline === 'electric' ? '🟢 Elektronik' : '🟣 Rapor'}</span>
+                  <span style="color: var(--text-muted);">📅 ${formatDateTR(t.dueDate) || '-'}</span>
+                </div>
+                <div style="font-weight: 700; font-size: 0.92rem; color: var(--text-main); margin-bottom: 8px;">${t.title}</div>
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                  <div style="font-size: 0.78rem; color: var(--text-muted);">👤 ${t.assignedTo || 'Atanmadı'}</div>
+                  <button class="btn btn-sm btn-danger admin-only" style="padding: 2px 6px; font-size: 0.7rem;" onclick="deleteProjectTask('${t.id}')">Sil</button>
+                </div>
+              </div>
+            `).join('') : '<div style="font-size:0.88rem; color:var(--text-muted);">Bu proje için henüz özel görev oluşturulmadı.</div>'}
+          </div>
+        </div>
+
+        <!-- 4. 💻 KODLAR SEKMESİ & ALGORİTMA -->
+        <div class="card" style="margin-bottom: 24px;">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; flex-wrap: wrap; gap: 10px;">
+            <h3 style="font-size: 1.2rem; font-weight: 800; color: var(--text-main);">💻 Proje Kodları & Algoritma</h3>
+            <button class="btn btn-sm btn-primary admin-only" onclick="openEditCodeModal()">✏️ Kodları Düzenle</button>
+          </div>
+          <pre style="background: #0f172a; color: #38bdf8; padding: 16px; border-radius: var(--radius-md); border: 1px solid var(--border-color); font-family: monospace; font-size: 0.88rem; overflow-x: auto; max-height: 400px; line-height: 1.5;"><code>${project.code}</code></pre>
+        </div>
+
+        <!-- 5. DEVLOG TIMELINE -->
+        <div class="card">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px; flex-wrap: wrap; gap: 10px;">
+            <h3 style="font-size: 1.2rem; font-weight: 800; color: var(--text-main);">📖 Atölye Gelişim Günlüğü (DevLog)</h3>
+            <button class="btn btn-sm btn-primary admin-only" onclick="openAddDevlogModal()">+ Yeni Günlük Kaydı Ekle</button>
+          </div>
+          <div class="devlog-timeline">
+            ${project.devLogs.map((log, idx) => `
+              <div class="devlog-item">
+                <div style="display: flex; justify-content: space-between; align-items: flex-start;">
+                  <div style="font-size: 0.78rem; color: var(--accent-cyan); font-weight: 800;">📅 ${formatDateTR(log.date)}</div>
+                  <button class="btn btn-sm btn-secondary admin-only" style="padding: 2px 8px; font-size: 0.75rem;" onclick="openEditDevlogModal(${idx})">✏️ Düzenle</button>
+                </div>
+                <div style="font-weight: 800; color: var(--text-main); font-size: 1rem; margin-top: 2px;">${log.title}</div>
+                <div style="font-size: 0.88rem; color: var(--text-muted); margin-top: 6px; line-height: 1.5;">${log.desc}</div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    function closeModals() {
+      document.querySelectorAll('.modal-backdrop').forEach(m => m.classList.remove('active'));
+    }
+
+    function openEditCodeModal() {
+      document.getElementById('code-editor-input').value = project.code || '';
+      document.getElementById('modal-edit-code').classList.add('active');
+    }
+
+    function saveCodeFromModal(e) {
+      e.preventDefault();
+      const newCode = document.getElementById('code-editor-input').value;
+      project.code = newCode;
+      saveStoredData(appData);
+      closeModals();
+      renderWorkspace();
+    }
+
+    function openAddDevlogModal() {
+      document.getElementById('devlog-modal-title').textContent = 'Yeni Gelişim Günlüğü Kaydı';
+      document.getElementById('devlog-edit-index').value = '';
+      document.getElementById('devlog-date').value = new Date().toISOString().split('T')[0];
+      document.getElementById('devlog-title').value = '';
+      document.getElementById('devlog-desc').value = '';
+      document.getElementById('modal-edit-devlog').classList.add('active');
+    }
+
+    function openEditDevlogModal(idx) {
+      const log = project.devLogs[idx];
+      if (!log) return;
+      document.getElementById('devlog-modal-title').textContent = 'Gelişim Günlüğü Düzenle';
+      document.getElementById('devlog-edit-index').value = idx;
+      document.getElementById('devlog-date').value = log.date;
+      document.getElementById('devlog-title').value = log.title;
+      document.getElementById('devlog-desc').value = log.desc || '';
+      document.getElementById('modal-edit-devlog').classList.add('active');
+    }
+
+    function saveDevlogFromModal(e) {
+      e.preventDefault();
+      const idx = document.getElementById('devlog-edit-index').value;
+      const date = document.getElementById('devlog-date').value;
+      const title = document.getElementById('devlog-title').value.trim();
+      const desc = document.getElementById('devlog-desc').value.trim();
+
+      if (idx !== '') {
+        project.devLogs[idx] = { date, title, desc };
+      } else {
+        project.devLogs.unshift({ date, title, desc });
+      }
+
+      saveStoredData(appData);
+      closeModals();
+      renderWorkspace();
+    }
+
+    function openEditBomModal() {
+      const selectEl = document.getElementById('bom-inventory-select');
+      const invItems = appData.inventory || [];
+
+      selectEl.innerHTML = '<option value="">-- Atölye Envanterinden Seçin veya Manuel Yazın --</option>' +
+        invItems.map(item => {
+          const rem = item.totalStock - item.usedStock;
+          return `<option value="${item.id}" ${rem <= 0 ? 'disabled' : ''}>${item.name} (${item.category} - Kalan: ${rem} ${item.unit})</option>`;
+        }).join('');
+
+      document.getElementById('bom-name').value = '';
+      document.getElementById('bom-qty').value = 1;
+      document.getElementById('bom-stock-hint').textContent = '';
+      document.getElementById('modal-edit-bom').classList.add('active');
+    }
+
+    function onSelectInventoryItem(invId) {
+      if (!invId) return;
+      const item = appData.inventory.find(i => i.id === invId);
+      if (item) {
+        const rem = item.totalStock - item.usedStock;
+        document.getElementById('bom-name').value = item.name;
+        document.getElementById('bom-qty').max = rem;
+        document.getElementById('bom-stock-hint').textContent = `(Envanterdeki Kalan Stok: ${rem} ${item.unit})`;
+      }
+    }
+
+    function saveBomItemFromModal(e) {
+      e.preventDefault();
+      const name = document.getElementById('bom-name').value.trim();
+      const qty = parseInt(document.getElementById('bom-qty').value) || 1;
+
+      // Malzemeyi Envanter verisinde bul ve kullanılan stoğu artır
+      const invItem = appData.inventory.find(i => i.name.toLowerCase().trim() === name.toLowerCase().trim());
+      if (invItem) {
+        invItem.usedStock = (invItem.usedStock || 0) + qty;
+      }
+
+      // Projeye malzeme ekle: Eğer bu isimde malzeme projede zaten varsa miktarını artır!
+      const existingComp = project.assignedComponents.find(c => c.name.toLowerCase().trim() === name.toLowerCase().trim());
+      let totalProjectQty = qty;
+      if (existingComp) {
+        existingComp.qty += qty;
+        totalProjectQty = existingComp.qty;
+      } else {
+        project.assignedComponents.push({ name, qty });
+      }
+
+      if (invItem) {
+        if (!invItem.assignedProjects) invItem.assignedProjects = [];
+        invItem.assignedProjects = invItem.assignedProjects.filter(p => !p.includes(project.title));
+        invItem.assignedProjects.push(`${project.title} (${totalProjectQty} ${invItem.unit})`);
+      }
+
+      saveStoredData(appData);
+      closeModals();
+      renderWorkspace();
+    }
+
+    function deleteBomItem(idx) {
+      if (confirm('Bu malzemeyi listeden çıkarmak istediğinize emin misiniz? (Envanter stoğu geri düşülecektir)')) {
+        const comp = project.assignedComponents[idx];
+        if (comp) {
+          const invItem = appData.inventory.find(i => i.name.toLowerCase().trim() === comp.name.toLowerCase().trim());
+          if (invItem) {
+            invItem.usedStock = Math.max(0, (invItem.usedStock || 0) - comp.qty);
+            if (invItem.assignedProjects) {
+              invItem.assignedProjects = invItem.assignedProjects.filter(p => !p.includes(project.title));
+            }
+          }
+        }
+        project.assignedComponents.splice(idx, 1);
+        saveStoredData(appData);
+        renderWorkspace();
+      }
+    }
+
+    function openEditTeamModal() {
+      document.getElementById('team-captain-input').value = project.captain || '';
+      const container = document.getElementById('team-students-checkboxes');
+      const assigned = project.assignedStudents || [];
+
+      container.innerHTML = appData.students.map(s => `
+        <label style="display: flex; align-items: center; gap: 8px; font-size: 0.88rem; cursor: pointer;">
+          <input type="checkbox" class="team-stud-chk" value="${s.id}" ${assigned.includes(s.id) ? 'checked' : ''}>
+          <span><strong>${s.fullName}</strong> (${s.grade})</span>
+        </label>
+      `).join('');
+
+      document.getElementById('modal-edit-team').classList.add('active');
+    }
+
+    function saveTeamFromModal(e) {
+      e.preventDefault();
+      const captain = document.getElementById('team-captain-input').value.trim();
+      const selectedStuds = Array.from(document.querySelectorAll('.team-stud-chk:checked')).map(c => c.value);
+
+      project.captain = captain;
+      project.assignedStudents = selectedStuds;
+
+      saveStoredData(appData);
+      closeModals();
+      renderWorkspace();
+    }
+
+    function openAddProjectTaskModal() {
+      document.getElementById('ptask-title').value = '';
+      document.getElementById('ptask-duedate').value = new Date().toISOString().split('T')[0];
+      
+      const assignedSelect = document.getElementById('ptask-assigned');
+      assignedSelect.innerHTML = '<option value="">Atanmadı</option>' + appData.students.map(s => `<option value="${s.fullName}">${s.fullName}</option>`).join('');
+
+      document.getElementById('modal-add-project-task').classList.add('active');
+    }
+
+    function saveProjectTaskFromModal(e) {
+      e.preventDefault();
+      const title = document.getElementById('ptask-title').value.trim();
+      const discipline = document.getElementById('ptask-discipline').value;
+      const priority = document.getElementById('ptask-priority').value;
+      const assignedTo = document.getElementById('ptask-assigned').value;
+      const dueDate = document.getElementById('ptask-duedate').value;
+
+      const newTask = {
+        id: 'task-' + Date.now(),
+        projectId: project.id,
+        title,
+        discipline,
+        priority,
+        status: 'todo',
+        assignedTo,
+        dueDate
+      };
+
+      appData.tasks.push(newTask);
+      saveStoredData(appData);
+      closeModals();
+      renderWorkspace();
+    }
+
+    function deleteProjectTask(taskId) {
+      if (confirm('Bu görevi silmek istediğinize emin misiniz?')) {
+        appData.tasks = appData.tasks.filter(t => t.id !== taskId);
+        saveStoredData(appData);
+        renderWorkspace();
+      }
+    }
+
+    renderWorkspace();
+  </script>
+</body>
+</html>

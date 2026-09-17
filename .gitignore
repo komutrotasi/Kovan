@@ -1,0 +1,23 @@
+# OS & Sistem Dosyaları
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Editör ve IDE
+.vscode/settings.json
+.vscode/launch.json
+*.swp
+*.swo
+*~
+
+# Log ve Geçici Dosyalar
+*.log
+*.tmp
+*.bak
+*.orig
+
+# Node & Bağımlılıklar (Gelecekte kullanılırsa)
+node_modules/
+dist/
+.env
+.env.local
