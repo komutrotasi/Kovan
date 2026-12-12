@@ -25,12 +25,36 @@
   <!-- App Style -->
   <link rel="stylesheet" href="css/style.css">
   
-  <!-- NEXUS Auth Library & Guard -->
-  <script src="../nexus-auth.js"></script>
-  <script>NexusAuth.requireAuth('../login.html');</script>
+  <script src="js/kovan-bulut-ayar.js" data-yerel-oturum></script>
+  <script>
+    if (window.KovanFirebaseConfig) document.documentElement.classList.add('kovan-oturum-ekrani');
+    else window.KovanYerelOturum?.baslat();
+  </script>
 </head>
 <body>
 
+  <main id="cloud-access-screen" class="cloud-access-screen" aria-labelledby="cloud-access-title">
+    <div class="cloud-access-card">
+      <div class="brand-logo">
+        <div class="brand-icon"><img src="images/kovan-logo.png" alt=""></div>
+        <div>
+          <div class="brand-title">Kovan</div>
+          <div class="brand-subtitle">Fikirden Koda, Koddan Şampiyonluğa</div>
+        </div>
+      </div>
+      <h1 id="cloud-access-title" tabindex="-1">Kovan’a giriş yap</h1>
+      <p id="cloud-access-status" role="status">Google oturumu kontrol ediliyor…</p>
+      <div class="cloud-access-actions">
+        <button id="cloud-signin" type="button" class="btn btn-primary" onclick="app.submitCloudAccess('signin')" hidden>Google ile giriş yap</button>
+        <button id="cloud-register" type="button" class="btn btn-primary" onclick="app.submitCloudAccess('register')" hidden>Öğrenci kaydını gönder</button>
+        <button id="cloud-signout" type="button" class="btn btn-secondary" onclick="app.submitCloudAccess('signout')" hidden>Oturumu kapat</button>
+        <a id="cloud-retry" class="btn btn-secondary" href="" hidden>Yeniden yükle</a>
+      </div>
+      <button id="cloud-calendar" type="button" class="cloud-access-calendar" onclick="app.visitCloudCalendar()" hidden>Yarışma takvimini görüntüle</button>
+    </div>
+  </main>
+
+  <div class="kovan-uygulama">
   <!-- APP HEADER (TAM GENİŞLİK ÜST HEADER) -->
   <header class="app-header">
     <div class="header-container">
@@ -51,9 +75,9 @@
       </div>
 
       <!-- ORTA: CANLI HEDEF VE DURUM ROZETİ -->
-      <div class="header-status-pill" id="header-status-pill" onclick="app.switchTab('competitions')" style="cursor: pointer;" title="Yarışma Takvimine Git">
+      <div class="header-status-pill" id="header-status-pill" style="cursor: pointer;" title="Yarışma Takvimlerine Git">
         <span style="font-size: 0.88rem; font-weight: 700; color: var(--primary); display: flex; align-items: center; gap: 6px;">
-          🎯 <span id="header-nearest-comp">En Yakın Hedef: MEB & TEKNOFEST 2026</span>
+          🎯 <span id="header-nearest-comp">Yarışma Takvimi</span>
         </span>
       </div>
 
@@ -98,7 +122,7 @@
         <button class="header-icon-btn" title="Sistem Ayarları" onclick="app.switchTab('settings')">
           ⚙️
         </button>
-        <button class="header-icon-btn" title="Çıkış Yap" onclick="NexusAuth.logout('../login.html')" style="background: rgba(239, 68, 68, 0.1);">
+        <button class="header-icon-btn" id="account-action" title="Çıkış Yap" onclick="app.handleAccountAction()" style="background: rgba(239, 68, 68, 0.1);">
           🚪
         </button>
       </div>
@@ -134,7 +158,7 @@
 
         <button class="sidebar-link" data-tab="projects" onclick="app.switchTab('projects')">
           <span class="sidebar-icon">🤖</span>
-          <span class="sidebar-text">Projeler & Robotlar</span>
+          <span class="sidebar-text">Projeler</span>
         </button>
 
         <button class="sidebar-link" data-tab="tasks" onclick="app.switchTab('tasks')">
@@ -142,14 +166,14 @@
           <span class="sidebar-text">Görev Panosu (Kanban)</span>
         </button>
 
-        <button class="sidebar-link" data-tab="competitions" onclick="app.switchTab('competitions')">
-          <span class="sidebar-icon">🏆</span>
-          <span class="sidebar-text">Yarışmalar & Takvim</span>
+        <button class="sidebar-link" data-tab="calendar" onclick="app.switchTab('calendar')">
+          <span class="sidebar-icon" aria-hidden="true">📅</span>
+          <span class="sidebar-text">Yarışma Takvimleri</span>
         </button>
 
-        <button class="sidebar-link admin-only" data-tab="inventory" onclick="app.switchTab('inventory')">
+        <button class="sidebar-link admin-only" data-tab="cabinet" onclick="app.switchTab('cabinet')">
           <span class="sidebar-icon">📦</span>
-          <span class="sidebar-text">Atölye Envanteri</span>
+          <span class="sidebar-text">Malzeme Dolabı</span>
         </button>
 
         <button class="sidebar-link" data-tab="students" onclick="app.switchTab('students')">
@@ -157,26 +181,16 @@
           <span class="sidebar-text">Öğrenciler & Takım</span>
         </button>
 
-        <button class="sidebar-link" data-tab="stopwatch" onclick="app.switchTab('stopwatch')">
-          <span class="sidebar-icon">⏱️</span>
-          <span class="sidebar-text">Saha Testi & Kronometre</span>
-        </button>
-
-        <button class="sidebar-link" data-tab="troubleshooter" onclick="app.switchTab('troubleshooter')">
-          <span class="sidebar-icon">🤖</span>
-          <span class="sidebar-text">Hata Çözücü & PID Rehberi</span>
-        </button>
-
-        <button class="sidebar-link admin-only" data-tab="purchaselist" onclick="app.switchTab('purchaselist')">
-          <span class="sidebar-icon">📝</span>
-          <span class="sidebar-text">İhtiyaç & Satın Alma Listesi</span>
+        <button class="sidebar-link" data-tab="tools" onclick="app.switchTab('tools')">
+          <span class="sidebar-icon">🛠️</span>
+          <span class="sidebar-text">Araçlar</span>
         </button>
 
         <div class="sidebar-group-title" style="margin-top: 16px;">SİSTEM & AYARLAR</div>
 
         <button class="sidebar-link admin-only" data-tab="datamanager" onclick="app.switchTab('datamanager')">
           <span class="sidebar-icon">💾</span>
-          <span class="sidebar-text">Veri Yönetimi & Raporlar</span>
+          <span class="sidebar-text">Veri ve Raporlar</span>
         </button>
 
         <button class="sidebar-link" data-tab="settings" onclick="app.switchTab('settings')">
@@ -198,7 +212,6 @@
     <!-- SAĞ ANA İÇERİK ALANI -->
     <div class="main-content-area">
       <main class="main-wrapper">
-
         <!-- TAB 1: DASHBOARD -->
         <section id="tab-dashboard" class="tab-content active"></section>
 
@@ -208,23 +221,44 @@
         <!-- TAB 3: TASKS (KANBAN) -->
         <section id="tab-tasks" class="tab-content"></section>
 
-        <!-- TAB 4: COMPETITIONS -->
-        <section id="tab-competitions" class="tab-content"></section>
+        <section id="tab-calendar" class="tab-content" aria-label="Yarışma Takvimleri">
+          <div id="calendar-view"></div>
+          <details id="calendar-competition-management" class="calendar-section calendar-archive">
+            <summary>Takip ettiğim yarışmalar</summary>
+            <div id="calendar-competition-content"></div>
+          </details>
+        </section>
 
-        <!-- TAB 5: INVENTORY -->
-        <section id="tab-inventory" class="tab-content"></section>
+        <section id="tab-cabinet" class="tab-content" aria-labelledby="cabinet-title">
+          <h1 class="section-title" id="cabinet-title">Malzeme Dolabı</h1>
+          <nav class="section-switcher" aria-label="Malzeme Dolabı bölümleri">
+            <button type="button" data-cabinet="inventory" onclick="app.openCabinet('inventory')">Envanter</button>
+            <button type="button" data-cabinet="allocations" onclick="app.openCabinet('allocations')">Proje Malzemeleri</button>
+            <button type="button" class="admin-only" data-cabinet="movements" onclick="app.openCabinet('movements')">Stok Hareketleri</button>
+            <button type="button" class="admin-only" data-cabinet="purchaselist" onclick="app.openCabinet('purchaselist')">Satın Alma</button>
+            <button type="button" class="admin-only" data-cabinet="kits" onclick="app.openCabinet('kits')">Kitler</button>
+            <button type="button" class="admin-only" data-cabinet="bag" onclick="app.openCabinet('bag')">Yarışma Çantası</button>
+          </nav>
+          <div id="tab-inventory" data-cabinet-panel="inventory"></div>
+          <div id="cabinet-allocations" data-cabinet-panel="allocations" hidden></div>
+          <div id="cabinet-movements" data-cabinet-panel="movements" hidden></div>
+          <div id="tab-purchaselist" data-cabinet-panel="purchaselist" hidden></div>
+          <div id="cabinet-kits" data-cabinet-panel="kits" hidden></div>
+          <div id="cabinet-bag" data-cabinet-panel="bag" hidden></div>
+        </section>
 
         <!-- TAB 6: STUDENTS -->
         <section id="tab-students" class="tab-content"></section>
 
-        <!-- TAB 7: STOPWATCH & FIELD TEST -->
-        <section id="tab-stopwatch" class="tab-content"></section>
-
-        <!-- TAB 8: TROUBLESHOOTER & PID GUIDE -->
-        <section id="tab-troubleshooter" class="tab-content"></section>
-
-        <!-- TAB 9: PURCHASE LIST (ADMIN ONLY) -->
-        <section id="tab-purchaselist" class="tab-content"></section>
+        <section id="tab-tools" class="tab-content" aria-labelledby="tools-title">
+          <h1 class="section-title" id="tools-title">Araçlar</h1>
+          <nav class="section-switcher" aria-label="Araçlar bölümleri">
+            <button type="button" onclick="app.switchTab('stopwatch')" data-tool="stopwatch">Saha Testi ve Kronometre</button>
+            <button type="button" onclick="app.switchTab('troubleshooter')" data-tool="troubleshooter">Hata Çözücü ve PID</button>
+          </nav>
+          <div id="tab-stopwatch"></div>
+          <div id="tab-troubleshooter" hidden></div>
+        </section>
 
         <!-- TAB 10: DATA MANAGER & QR/A4 -->
         <section id="tab-datamanager" class="tab-content"></section>
@@ -258,22 +292,21 @@
             <input type="text" class="form-control" id="proj-title" placeholder="Örn: Şimşek-01 Hızlı Çizgi İzleyen" required>
           </div>
 
-          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
-            <div class="form-group">
-              <label>Hedef Yarışma *</label>
-              <select class="form-control" id="proj-competition" required></select>
-            </div>
+          <fieldset class="form-group project-events">
+            <legend>Yarışma ve sergiler</legend>
+            <div class="project-events-options" id="proj-events"></div>
+          </fieldset>
 
-            <div class="form-group">
-              <label>Yarışma Kategorisi</label>
-              <input type="text" class="form-control" id="proj-category" placeholder="Örn: Hızlı Çizgi İzleyen">
-            </div>
+          <div class="form-group">
+            <label for="proj-category">Proje kategorisi</label>
+            <input type="text" class="form-control" id="proj-category" placeholder="Örn: Hızlı Çizgi İzleyen">
           </div>
 
           <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
             <div class="form-group">
               <label>Proje Durumu</label>
               <select class="form-control" id="proj-status">
+                <option value="">Belirtilmedi</option>
                 <option value="idea">💡 Fikir / Şartname</option>
                 <option value="design">✏️ 3D Tasarım & Benzetim</option>
                 <option value="building">🛠️ Elektronik & Montaj</option>
@@ -285,7 +318,7 @@
 
             <div class="form-group">
               <label>İlerleme Yüzdesi (%0 - 100)</label>
-              <input type="number" class="form-control" id="proj-progress" min="0" max="100" value="50">
+              <input type="number" class="form-control" id="proj-progress" min="0" max="100">
             </div>
           </div>
 
@@ -474,6 +507,10 @@
 
           <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
             <div class="form-group">
+              <label for="inv-model">Model / Kod</label>
+              <input type="text" class="form-control" id="inv-model">
+            </div>
+            <div class="form-group">
               <label>Kategori</label>
               <select class="form-control" id="inv-category">
                 <option value="Kontrol Kartı">Mikrokontrolcü / Kart</option>
@@ -495,7 +532,7 @@
           <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
             <div class="form-group">
               <label>Toplam Stok Miktarı</label>
-              <input type="number" class="form-control" id="inv-totalstock" min="0" value="5">
+              <input type="number" class="form-control" id="inv-totalstock" min="0">
             </div>
 
             <div class="form-group">
@@ -507,6 +544,10 @@
           <div class="form-group">
             <label>Konum / Çekmece / Dolap</label>
             <input type="text" class="form-control" id="inv-location" placeholder="Örn: Çekmece A1 - Mikrokontrolcüler">
+          </div>
+          <div class="form-group">
+            <label for="inv-notes">Not</label>
+            <textarea class="form-control" id="inv-notes" rows="2"></textarea>
           </div>
         </div>
         <div class="modal-footer">
@@ -649,7 +690,7 @@
   <div class="modal-backdrop" id="modal-edit-bom">
     <div class="modal-card" style="max-width: 600px;">
       <div class="modal-header">
-        <h3 class="modal-title">🛠️ Malzeme Listesine Ekle (Envanterden Düşer)</h3>
+        <h3 class="modal-title" id="modal-bom-title">Malzeme Listesine Ekle</h3>
         <button class="modal-close" onclick="app.closeAllModals()">&times;</button>
       </div>
       <form onsubmit="app.saveBOMFromModal(event)">
@@ -671,7 +712,40 @@
         </div>
         <div class="modal-footer">
           <button type="button" class="btn btn-secondary" onclick="app.closeAllModals()">İptal</button>
-          <button type="submit" class="btn btn-primary">Ekle & Envanterden Düş</button>
+          <button type="submit" class="btn btn-primary" id="bom-save">Ekle ve stoktan düş</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="modal-stock-operation">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 class="modal-title" id="stock-operation-title">Stok işlemi</h3>
+        <button type="button" class="modal-close" aria-label="Kapat">&times;</button>
+      </div>
+      <form onsubmit="app.saveStockOperation(event)">
+        <div class="modal-body">
+          <div class="form-group" id="stock-item-field">
+            <label for="stock-item">Malzeme</label>
+            <select class="form-control" id="stock-item"></select>
+          </div>
+          <div class="form-group">
+            <label for="stock-operation-type">İşlem</label>
+            <select class="form-control" id="stock-operation-type" onchange="app.updateStockQuantityLabel()"></select>
+          </div>
+          <div class="form-group">
+            <label for="stock-operation-qty" id="stock-operation-qty-label">Miktar</label>
+            <input type="number" min="1" step="1" required id="stock-operation-qty" class="form-control">
+          </div>
+          <div class="form-group">
+            <label for="stock-operation-note">İşlem notu</label>
+            <input type="text" maxlength="200" id="stock-operation-note" class="form-control">
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-close-modal>İptal</button>
+          <button type="submit" class="btn btn-primary">Kaydet</button>
         </div>
       </form>
     </div>
@@ -836,9 +910,19 @@
     </div>
   </div>
 
+  </div>
+
   <!-- Application Logic Scripts -->
-  <script src="js/data/projects-data.js"></script>
-  <script src="js/demo-data.js"></script>
+  <script>
+    if (!window.KovanFirebaseConfig) {
+      document.write('<script src="js/data/envanter-verileri.js"><\/script>');
+    }
+  </script>
+  <script src="js/data/kovan-veri.js"></script>
+  <script src="js/data/yarisma-takvimleri.js"></script>
+  <script src="js/yarisma-takvimi.js"></script>
+  <script src="js/raporlar.js"></script>
+  <script src="js/kovan-bulut.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

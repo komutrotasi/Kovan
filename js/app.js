@@ -5,15 +5,18 @@
 
 class AtolyeProApp {
   constructor() {
-    this.STORAGE_KEY = 'atolye_pro_store_v9';
+    this.STORAGE_KEY = KovanData.key;
     this.THEME_KEY = 'atolye_pro_theme';
     this.ADMIN_PIN_KEY = 'atolye_pro_admin_pin';
+    this.cloud = window.KovanCloud;
+    this.cloudPending = Boolean(this.cloud);
+    this.cloudSnapshot = { data: KovanData.empty(), revision: 0, initialized: false };
     this.data = this.loadData();
     this.activeTab = 'dashboard';
     this.currentTheme = localStorage.getItem(this.THEME_KEY) || 'light';
     
     // Yönetici Oturumu Durumu
-    this.isAdmin = sessionStorage.getItem('atolye_pro_is_admin') === 'true' || sessionStorage.getItem('kovan_admin_auth') === 'true';
+    this.isAdmin = !this.cloud && (sessionStorage.getItem('atolye_pro_is_admin') === 'true' || sessionStorage.getItem('kovan_admin_auth') === 'true');
     this.adminPin = localStorage.getItem('kovan_admin_pin') || localStorage.getItem(this.ADMIN_PIN_KEY) || null;
     this.loginAttempts = 0;
     this.loginLockout = false;
@@ -33,52 +36,43 @@ class AtolyeProApp {
 
   // 1. VERİ YÜKLEME VE YEREL DEPOLAMA (LOCAL STORAGE)
   loadData() {
-    // Eski versiyon yerel depolama verilerini temizle
-    localStorage.removeItem('atolye_pro_store_v1');
-    localStorage.removeItem('atolye_pro_store_v2');
-    localStorage.removeItem('atolye_pro_store_v3');
-    localStorage.removeItem('atolye_pro_store_v4');
-    localStorage.removeItem('atolye_pro_store_v5');
-    localStorage.removeItem('atolye_pro_store_v6');
-    localStorage.removeItem('atolye_pro_store_v7');
-    localStorage.removeItem('atolye_pro_store_v8');
-
-    const saved = localStorage.getItem(this.STORAGE_KEY);
-    if (saved) {
-      try {
-        const parsed = JSON.parse(saved);
-        if (parsed && parsed.projects) {
-          if (!parsed.troubleshootList) parsed.troubleshootList = [];
-          if (!parsed.purchaseList) parsed.purchaseList = [];
-          if (!parsed.testRuns) parsed.testRuns = [];
-          return parsed;
-        }
-      } catch (e) {
-        console.error('LocalStorage okunamadı, yedekleniyor:', e);
-        try {
-          localStorage.setItem('atolye_pro_corrupted_backup_' + Date.now(), saved);
-        } catch (bErr) {}
-      }
-    }
-    // Varsayılan temiz boş veri yapısını kaydet ve dön
-    const cleanData = {
-      projects: [],
-      tasks: [],
-      competitions: [],
-      inventory: [],
-      students: [],
-      purchaseList: [],
-      troubleshootList: [],
-      testRuns: []
-    };
-    this.saveData(cleanData);
-    return cleanData;
+    if (this.cloud) return structuredClone(this.cloudSnapshot.data);
+    return KovanData.load(localStorage);
   }
 
-  saveData(customData = null) {
+  async saveData(customData = null) {
     const dataToSave = customData || this.data;
+    if (this.cloud) {
+      if (!this.isAdmin || this.cloudSaving || (!this.cloudSnapshot.initialized && !this.cloudImporting)) return false;
+      const snapshot = this.cloudSnapshot;
+      const pending = structuredClone(dataToSave);
+      const userId = this.cloudUser?.uid;
+      this.cloudSaving = true;
+      try {
+        const revision = await this.cloud.save(snapshot, pending);
+        if (userId !== this.cloudUser?.uid || !this.isAdmin) return false;
+        this.cloudSnapshot = { data: pending, revision, initialized: true };
+        return true;
+      } catch (error) {
+        if (userId !== this.cloudUser?.uid || !this.isAdmin) return false;
+        this.data = this.loadData();
+        this.render();
+        const messages = {
+          'kovan/conflict': 'Başka bir cihaz verileri değiştirdi. Güncel kayıtlar yüklendikten sonra işlemi yeniden açın.',
+          'kovan/size': 'Bu işlem Firestore kayıt sınırını aşıyor.',
+          'kovan/duplicate-id': 'Veride aynı kimliğe sahip birden fazla kayıt var.',
+          'kovan/history': 'Stok hareketi geçmişi değiştirilemez.'
+        };
+        this.showToast(messages[error.message] ?? 'Buluta kaydedilemedi. Bağlantıyı ve erişim yetkisini kontrol edin.', 'warning');
+        return false;
+      } finally {
+        this.cloudSaving = false;
+        void this.refreshCloudData();
+      }
+    }
     try {
       localStorage.setItem(this.STORAGE_KEY, JSON.stringify(dataToSave));
+      return true;
     } catch (e) {
       if (e && (e.name === 'QuotaExceededError' || e.name === 'NS_ERROR_DOM_QUOTA_REACHED' || e.code === 22)) {
         console.error('LocalStorage hafıza kotası doldu:', e);
@@ -88,52 +82,30 @@ class AtolyeProApp {
       } else {
         console.error('Veri kaydetme hatası:', e);
       }
+      return false;
     }
   }
 
-  clearData() {
+  async clearData() {
+    if (this.cloud) return;
     if (!this.checkAdminPermission()) return;
     if (confirm('Tüm verileri silmek ve sistemi tamamen boş duruma getirmek istediğinize emin misiniz?')) {
-      const emptyData = {
-        projects: [],
-        tasks: [],
-        competitions: [],
-        inventory: [],
-        students: [],
-        purchaseList: [],
-        troubleshootList: [],
-        testRuns: []
-      };
+      const emptyData = KovanData.empty();
+      if (!await this.saveData(emptyData)) return;
       this.data = emptyData;
-      this.saveData(emptyData);
       this.render();
       this.showToast('Tüm veriler silindi, sistem boş duruma getirildi.', 'info');
     }
   }
 
-  resetData() {
+  async loadWorkbookData() {
+    if (this.cloud || !KovanData.hasWorkbook) return;
     if (!this.checkAdminPermission()) return;
-    if (confirm('Tüm verileri varsayılan örnek yarışma ve proje ayarlarına sıfırlamak istediğinize emin misiniz?')) {
-      fetch('ornek.json')
-        .then(res => {
-          if (!res.ok) throw new Error('Fetch basarisiz');
-          return res.json();
-        })
-        .then(demoJson => {
-          this.data = demoJson;
-          this.saveData();
-          this.render();
-          this.showToast('Örnek veriler (ornek.json) yüklendi!', 'info');
-        })
-        .catch(() => {
-          if (typeof INITIAL_DEMO_DATA !== 'undefined') {
-            this.data = JSON.parse(JSON.stringify(INITIAL_DEMO_DATA));
-            this.saveData();
-            this.render();
-            this.showToast('Örnek veriler yüklendi!', 'info');
-          }
-        });
-    }
+    const merged = KovanData.addWorkbook(KovanData.load(localStorage));
+    if (!await this.saveData(merged)) return;
+    this.data = merged;
+    this.render();
+    this.showToast('Excel kayıtları eklendi.', 'success');
   }
 
   formatDateTR(dateStr) {
@@ -180,7 +152,10 @@ class AtolyeProApp {
 
     const badge = document.getElementById('admin-status-badge');
     if (badge) {
-      if (this.isAdmin) {
+      if (this.cloud && this.cloudRole === 'viewer') {
+        badge.className = 'mode-badge visitor';
+        badge.textContent = 'Ekip Üyesi';
+      } else if (this.isAdmin) {
         badge.className = 'mode-badge admin';
         badge.innerHTML = '🔑 Yönetici Modu';
       } else {
@@ -191,19 +166,36 @@ class AtolyeProApp {
 
     const menuBtn = document.getElementById('menu-admin-btn');
     if (menuBtn) {
-      if (this.isAdmin) {
+      if (this.cloud) {
+        menuBtn.textContent = this.cloudRole ? 'Google oturumunu kapat' : 'Google hesabı';
+      } else if (this.isAdmin) {
         menuBtn.innerHTML = '🔒 Oturumu Kapat (Ziyaretçi Modu)';
       } else {
         menuBtn.innerHTML = '🔑 Yönetici Girişi Yap';
       }
     }
+    if (this.cloud) {
+      const action = document.getElementById('account-action');
+      if (action) {
+        action.title = this.cloudRole ? 'Oturumu kapat' : 'Google hesabı';
+        action.setAttribute('aria-label', action.title);
+      }
+      const cabinet = document.querySelector('[data-tab="cabinet"]');
+      if (cabinet) cabinet.classList.toggle('admin-only', this.cloudRole !== 'viewer');
+    }
   }
 
   handleAdminMenuAction() {
     this.closeHamburgerMenu();
+    if (this.cloud) {
+      if (this.cloudRole) void this.submitCloudAccess('signout');
+      else this.showCloudAccess();
+      return;
+    }
     if (this.isAdmin) {
       this.isAdmin = false;
-      sessionStorage.setItem('atolye_pro_is_admin', 'false');
+      sessionStorage.removeItem('atolye_pro_is_admin');
+      sessionStorage.removeItem('kovan_admin_auth');
       this.updateAdminUI();
       this.showToast('Yönetici oturumu kapatıldı. Ziyaretçi modundasınız.', 'info');
       this.render();
@@ -212,7 +204,16 @@ class AtolyeProApp {
     }
   }
 
+  handleAccountAction() {
+    if (this.cloud) this.handleAdminMenuAction();
+    else if (!window.KovanYerelOturum?.kapat()) this.handleAdminMenuAction();
+  }
+
   openAdminLoginModal() {
+    if (this.cloud) {
+      if (!this.cloudRole) this.showCloudAccess();
+      return;
+    }
     const modal = document.getElementById('modal-admin-login');
     const input = document.getElementById('admin-pin-input');
     if (input) input.value = '';
@@ -224,6 +225,7 @@ class AtolyeProApp {
 
   submitAdminLogin(e) {
     if (e) e.preventDefault();
+    if (this.cloud) return;
 
     // Brute-force koruması: 5 yanlış denemeden sonra 30 saniye kilitle
     if (this.loginLockout) {
@@ -248,8 +250,11 @@ class AtolyeProApp {
       sessionStorage.setItem('kovan_admin_auth', 'true');
       this.closeAllModals();
       this.updateAdminUI();
-      this.showToast('Yönetici girişi başarılı! Hoş geldiniz öğretmenim. 🚀', 'success');
-      this.render();
+      this.showToast('Yönetici girişi başarılı!', 'success');
+      const target = this.pendingAdminTab;
+      this.pendingAdminTab = null;
+      if (target) this.switchTab(target);
+      else this.render();
     } else {
       this.loginAttempts++;
       const remaining = 5 - this.loginAttempts;
@@ -271,6 +276,14 @@ class AtolyeProApp {
       this.showToast('⚠️ Bu işlem için yönetici girişi yapmalısınız.', 'warning');
       return false;
     }
+    if (this.cloud && (this.cloudSaving || !this.cloudLoaded)) {
+      this.showToast('Bulut işlemi sürüyor. Tamamlandıktan sonra tekrar deneyin.', 'warning');
+      return false;
+    }
+    if (this.cloud && !this.cloudSnapshot.initialized && !['datamanager', 'settings'].includes(this.activeTab)) {
+      this.showToast('Önce Veri ve Raporlar bölümünden ilk yedeği aktarın.', 'warning');
+      return false;
+    }
     return true;
   }
 
@@ -284,6 +297,166 @@ class AtolyeProApp {
     this.renderHeaderCompetitionTicker();
     this.startHeaderCompetitionTicker();
     this.render();
+    if (this.cloud) {
+      this.renderCloudAccess();
+      window.addEventListener('pageshow', event => {
+        if (!event.persisted || this.cloudAuthAction !== 'signin') return;
+        this.cloudAuthAction = null;
+        this.renderCloudAccess();
+      });
+      this.cloud.watch(
+        (user, role, pending, registration, error) => this.setCloudAccess(user, role, pending, registration, error),
+        () => void this.refreshCloudData(),
+        () => this.setCloudAccess(null, null, false, false, true),
+        () => {
+          this.cloudAuthMessage = 'Google girişi tamamlanamadı. Yeniden dene.';
+          this.renderCloudAccess();
+        }
+      ).catch(() => this.setCloudAccess(null, null, false, false, true));
+      return;
+    }
+    window.addEventListener('storage', event => {
+      if (event.storageArea !== localStorage || event.key !== this.STORAGE_KEY) return;
+      this.data = this.loadData();
+      this.renderNotifications();
+      this.render();
+    });
+  }
+
+  setCloudAccess(user, role, pending, registration = false, error = false) {
+    const previousRole = this.cloudRole;
+    const accessChanged = this.cloudUser?.uid !== user?.uid || this.cloudRole !== role;
+    this.cloudUser = user;
+    this.cloudRole = role;
+    this.cloudPending = pending;
+    this.cloudRegistrationPending = registration;
+    this.cloudConnectionError = error;
+    this.isAdmin = role === 'admin' || role === 'owner';
+    if (accessChanged) {
+      this.cloudAccessVersion = (this.cloudAccessVersion ?? 0) + 1;
+      this.cloudLoaded = false;
+      this.cloudSnapshot = { data: KovanData.empty(), revision: 0, initialized: false };
+      this.data = this.loadData();
+      this.currentProjectId = null;
+      this.closeAllModals();
+      if (!this.isAdmin && this.activeTab !== 'calendar' && this.activeTab !== 'settings') this.switchTab('calendar');
+    }
+    if (role && document.documentElement.classList.contains('kovan-oturum-ekrani')) {
+      document.documentElement.classList.remove('kovan-oturum-ekrani');
+      document.querySelector('.app-header .brand-logo').focus();
+    } else if (previousRole && !role) {
+      this.showCloudAccess();
+    }
+    this.renderCloudAccess();
+    this.render();
+  }
+
+  showCloudAccess() {
+    document.documentElement.classList.add('kovan-oturum-ekrani');
+    document.getElementById('cloud-access-title').focus();
+  }
+
+  visitCloudCalendar() {
+    this.switchTab('calendar');
+    document.documentElement.classList.remove('kovan-oturum-ekrani');
+    document.querySelector('.app-header .brand-logo').focus();
+  }
+
+  renderCloudAccess() {
+    const user = this.cloudUser;
+    const error = this.cloudConnectionError;
+    const pending = this.cloudPending;
+    const registration = this.cloudRegistrationPending;
+    const gmail = user?.emailVerified && this.cloud.isStudentGmail(user.email);
+    const controls = {
+      signin: !user && !pending && !error,
+      register: gmail && !this.cloudRole && !pending && !registration && !error,
+      signout: Boolean(user),
+      retry: error,
+      calendar: true
+    };
+    for (const [name, visible] of Object.entries(controls)) {
+      const control = document.getElementById(`cloud-${name}`);
+      control.hidden = !visible;
+      if (control instanceof HTMLButtonElement) control.disabled = Boolean(this.cloudAuthAction);
+    }
+    document.getElementById('cloud-access-title').textContent = gmail && !this.cloudRole && !pending
+      ? 'Öğrenci kaydı'
+      : 'Kovan’a giriş yap';
+    const busy = {
+      signin: 'Google’a yönlendiriliyorsun…',
+      register: 'Öğrenci kaydın gönderiliyor…',
+      signout: 'Oturum kapatılıyor…'
+    };
+    document.getElementById('cloud-access-status').textContent = busy[this.cloudAuthAction] ?? this.cloudAuthMessage ?? (
+      error ? 'Google oturumu veya atölye erişimi doğrulanamadı.'
+        : pending ? 'Google oturumu kontrol ediliyor…'
+        : !user ? 'Ekibine erişmek için Google ile giriş yap. Öğrenci kaydı için Gmail hesabını kullan.'
+        : registration ? `${user.email} için öğrenci kaydın atölye sahibinin onayını bekliyor.`
+        : gmail ? `${user.email} adresinle öğrenci kaydı gönderebilirsin. Atölye sahibi onayladığında ekibe erişebilirsin.`
+        : 'Bu hesabın atölyeye erişimi yok. Öğrenci kaydı için oturumu kapatıp bir Gmail hesabıyla giriş yap.'
+    );
+  }
+
+  async submitCloudAccess(action) {
+    if (!this.cloud || this.cloudAuthAction) return;
+    this.cloudAuthAction = action;
+    this.cloudAuthMessage = null;
+    this.renderCloudAccess();
+    try {
+      if (action === 'signin') await this.cloud.signIn();
+      if (action === 'register') {
+        const user = this.cloudUser;
+        const registered = await this.cloud.registerStudent();
+        if (registered && this.cloudUser?.uid === user?.uid && !this.cloudRole) this.cloudRegistrationPending = true;
+      }
+      if (action === 'signout') {
+        await this.cloud.signOut();
+        window.location.replace('index.html');
+      }
+    } catch {
+      const messages = {
+        signin: 'Google girişi başlatılamadı. Yeniden dene.',
+        register: 'Öğrenci kaydı gönderilemedi. Bağlantını kontrol edip yeniden dene.',
+        signout: 'Google oturumu kapatılamadı. Yeniden dene.'
+      };
+      this.cloudAuthMessage = messages[action];
+      if (this.cloudRole) this.showToast(this.cloudAuthMessage, 'warning');
+    } finally {
+      this.cloudAuthAction = null;
+      this.renderCloudAccess();
+    }
+  }
+
+  async refreshCloudData() {
+    if (!this.cloudRole || this.cloudSaving || this.cloudLoading) return;
+    const role = this.cloudRole;
+    const version = this.cloudAccessVersion;
+    this.cloudLoading = true;
+    try {
+      const snapshot = await this.cloud.load(role);
+      if (version !== this.cloudAccessVersion || snapshot.revision < this.cloudSnapshot.revision) return;
+      if (this.cloudLoaded && snapshot.revision > this.cloudSnapshot.revision) this.closeAllModals();
+      this.cloudLoaded = true;
+      this.cloudSnapshot = snapshot;
+      this.data = this.loadData();
+      const requestedTab = this.pendingAdminTab;
+      this.pendingAdminTab = null;
+      if (requestedTab && (this.isAdmin || ['dashboard', 'projects', 'cabinet'].includes(requestedTab))) {
+        this.switchTab(requestedTab);
+      }
+      if (this.cloudProjectLink) {
+        const id = this.cloudProjectLink;
+        this.cloudProjectLink = '';
+        if (this.data.projects.some(project => project.id === id)) this.openProjectDetailView(id);
+      }
+      this.render();
+    } catch {
+      if (version === this.cloudAccessVersion) this.showToast('Bulut kayıtları yüklenemedi.', 'warning');
+    } finally {
+      this.cloudLoading = false;
+      if (version !== this.cloudAccessVersion) void this.refreshCloudData();
+    }
   }
 
   renderHeaderCompetitionTicker() {
@@ -291,10 +464,12 @@ class AtolyeProApp {
     if (!pill) return;
 
     const comps = (this.data.competitions || []).slice().sort((a, b) => new Date(a.date) - new Date(b.date));
+    pill.onclick = () => this.switchTab('calendar');
+    pill.title = 'Yarışma Takvimlerine Git';
     if (!comps.length) {
       pill.innerHTML = `
         <span style="font-size: 0.88rem; font-weight: 700; color: var(--primary); display: flex; align-items: center; gap: 6px;">
-          🎯 <span>Henüz Yarışma Eklenecek</span>
+          📅 <span>Yarışma Takvimleri</span>
         </span>
       `;
       return;
@@ -430,7 +605,7 @@ class AtolyeProApp {
     const list = [];
 
     // 1. Kritik Stok Uyarısı
-    const lowStockItems = (this.data.inventory || []).filter(i => (i.totalStock - i.usedStock) <= 2);
+    const lowStockItems = (this.data.inventory || []).filter(i => (KovanData.remaining(i) ?? Infinity) <= 2);
     if (lowStockItems.length > 0) {
       list.push({
         id: 'notif-stock',
@@ -560,7 +735,7 @@ class AtolyeProApp {
 
   resetDataFromMenu() {
     this.closeHamburgerMenu();
-    this.resetData();
+    this.loadWorkbookData();
   }
 
   closeAllModals() {
@@ -568,59 +743,10 @@ class AtolyeProApp {
   }
 
   setupFormSubmissions() {
-    // 1. Proje / Robot Formu
-    const formProject = document.getElementById('form-project');
-    if (formProject) {
-      formProject.addEventListener('submit', (e) => {
-        e.preventDefault();
-        const id = document.getElementById('proj-id').value;
-        const title = document.getElementById('proj-title').value;
-        const competitionId = document.getElementById('proj-competition').value;
-        const category = document.getElementById('proj-category').value;
-        const status = document.getElementById('proj-status').value;
-        const progress = parseInt(document.getElementById('proj-progress').value) || 0;
-        const description = document.getElementById('proj-description').value;
-
-        if (id) {
-          // Güncelle
-          const p = this.data.projects.find(x => x.id === id);
-          if (p) {
-            p.title = title;
-            p.competitionId = competitionId;
-            p.category = category;
-            p.status = status;
-            p.progress = progress;
-            p.description = description;
-          }
-          this.showToast('Proje başarıyla güncellendi.', 'success');
-        } else {
-          // Yeni Ekle
-          const newId = 'proj-' + (Date.now());
-          this.data.projects.push({
-            id: newId,
-            title,
-            competitionId,
-            category,
-            status,
-            progress,
-            description,
-            captain: 'Bilgisayar Öğretmeni',
-            assignedStudents: [],
-            assignedComponents: []
-          });
-          this.showToast('Yeni proje/robot başarıyla eklendi! 🚀', 'success');
-        }
-
-        this.saveData();
-        this.closeAllModals();
-        this.render();
-      });
-    }
-
     // 2. Görev Formu
     const formTask = document.getElementById('form-task');
     if (formTask) {
-      formTask.addEventListener('submit', (e) => {
+      formTask.addEventListener('submit', async (e) => {
         e.preventDefault();
         const id = document.getElementById('task-id').value;
         const title = document.getElementById('task-title').value;
@@ -663,7 +789,7 @@ class AtolyeProApp {
           this.showToast('Yeni görev eklendi!', 'success');
         }
 
-        this.saveData();
+        if (!await this.saveData()) return;
         this.closeAllModals();
         this.render();
       });
@@ -672,7 +798,7 @@ class AtolyeProApp {
     // 3. Yarışma Formu
     const formComp = document.getElementById('form-competition');
     if (formComp) {
-      formComp.addEventListener('submit', (e) => {
+      formComp.addEventListener('submit', async (e) => {
         e.preventDefault();
         const id = document.getElementById('comp-id').value;
         const title = document.getElementById('comp-title').value;
@@ -724,7 +850,7 @@ class AtolyeProApp {
           this.showToast('Yeni yarışma takvime eklendi!', 'success');
         }
 
-        this.saveData();
+        if (!await this.saveData()) return;
         this.closeAllModals();
         this.render();
       });
@@ -733,7 +859,7 @@ class AtolyeProApp {
     // 4. Malzeme Formu
     const formInv = document.getElementById('form-inventory');
     if (formInv) {
-      formInv.addEventListener('submit', (e) => {
+      formInv.addEventListener('submit', async (e) => {
         e.preventDefault();
         const id = document.getElementById('inv-id').value;
         const name = document.getElementById('inv-name').value;
@@ -769,7 +895,7 @@ class AtolyeProApp {
           this.showToast('Yeni malzeme stok sistemine eklendi!', 'success');
         }
 
-        this.saveData();
+        if (!await this.saveData()) return;
         this.closeAllModals();
         this.render();
       });
@@ -778,7 +904,7 @@ class AtolyeProApp {
     // 5. Öğrenci Formu
     const formStud = document.getElementById('form-student');
     if (formStud) {
-      formStud.addEventListener('submit', (e) => {
+      formStud.addEventListener('submit', async (e) => {
         e.preventDefault();
         const id = document.getElementById('stud-id').value;
         const fullName = document.getElementById('stud-fullname').value;
@@ -809,7 +935,7 @@ class AtolyeProApp {
           this.showToast('Yeni öğrenci takıma eklendi!', 'success');
         }
 
-        this.saveData();
+        if (!await this.saveData()) return;
         this.closeAllModals();
         this.render();
       });
@@ -834,9 +960,29 @@ class AtolyeProApp {
   }
 
   switchTab(tabId) {
+    const openTrackedCompetitions = tabId === 'competitions';
+    if (openTrackedCompetitions) tabId = 'calendar';
+    if (tabId === 'inventory' || tabId === 'purchaselist') {
+      this.cabinetView = tabId;
+      tabId = 'cabinet';
+    }
+    if (tabId === 'stopwatch' || tabId === 'troubleshooter') {
+      this.toolsView = tabId;
+      tabId = 'tools';
+    }
     this.toggleMobileSidebar(false);
 
-    if ((tabId === 'settings' || tabId === 'datamanager' || tabId === 'purchaselist') && !this.isAdmin) {
+    if (this.cloud) {
+      const publicTabs = ['calendar', 'settings', 'tools'];
+      const memberTabs = ['dashboard', 'projects', 'cabinet', 'project-detail'];
+      if (!this.isAdmin && !publicTabs.includes(tabId) && !(this.cloudRole === 'viewer' && memberTabs.includes(tabId))) {
+        this.pendingAdminTab = tabId;
+        if (this.cloudRole) this.showToast('Bu bölüm için erişim izni gerekiyor.', 'warning');
+        else this.openAdminLoginModal();
+        return;
+      }
+    } else if ((tabId === 'settings' || tabId === 'datamanager' || tabId === 'cabinet') && !this.isAdmin) {
+      this.pendingAdminTab = tabId;
       this.showToast('⚠️ Bu bölüme erişmek için Yönetici Girişi yapmalısınız.', 'warning');
       this.openAdminLoginModal();
       return;
@@ -854,6 +1000,9 @@ class AtolyeProApp {
       selectedContent.classList.add('active');
     }
     this.render();
+    if (openTrackedCompetitions) {
+      document.getElementById('calendar-competition-management').open = true;
+    }
   }
 
   // 3. GENEL EKRAN YENİLEME VE RENDER MANTIGI
@@ -871,23 +1020,18 @@ class AtolyeProApp {
       case 'tasks':
         this.renderTasksKanban();
         break;
-      case 'competitions':
+      case 'calendar':
+        KovanCalendar.render(document.getElementById('calendar-view'));
         this.renderCompetitions();
         break;
-      case 'inventory':
-        this.renderInventory();
+      case 'cabinet':
+        this.renderCabinet();
         break;
       case 'students':
         this.renderStudents();
         break;
-      case 'stopwatch':
-        this.renderTests();
-        break;
-      case 'troubleshooter':
-        this.renderTroubleshooterTab();
-        break;
-      case 'purchaselist':
-        this.renderPurchaseListTab();
+      case 'tools':
+        this.renderTools();
         break;
       case 'datamanager':
         this.renderDataManagerTab();
@@ -899,6 +1043,338 @@ class AtolyeProApp {
         this.renderProjectDetailView();
         break;
     }
+  }
+
+  renderTools() {
+    const section = this.toolsView ?? 'stopwatch';
+    document.querySelectorAll('[data-tool]').forEach(button => {
+      button.setAttribute('aria-pressed', String(button.dataset.tool === section));
+    });
+    document.getElementById('tab-stopwatch').hidden = section !== 'stopwatch';
+    document.getElementById('tab-troubleshooter').hidden = section !== 'troubleshooter';
+    if (section === 'stopwatch') this.renderTests();
+    else this.renderTroubleshooterTab();
+  }
+
+  openCabinet(section, projectId) {
+    this.cabinetView = section;
+    if (projectId) this.cabinetProjectId = projectId;
+    if (this.activeTab === 'cabinet') this.renderCabinet();
+    else this.switchTab('cabinet');
+  }
+
+  renderCabinet() {
+    const requested = this.cabinetView ?? 'inventory';
+    const section = this.isAdmin || requested === 'allocations' ? requested : 'inventory';
+    document.querySelectorAll('[data-cabinet]').forEach(button => {
+      button.setAttribute('aria-pressed', String(button.dataset.cabinet === section));
+    });
+    document.querySelectorAll('[data-cabinet-panel]').forEach(panel => {
+      panel.hidden = panel.dataset.cabinetPanel !== section;
+    });
+    switch (section) {
+      case 'inventory': this.renderInventory(); break;
+      case 'allocations': this.renderCabinetAllocations(); break;
+      case 'movements': this.renderStockMovements(); break;
+      case 'purchaselist': this.renderPurchaseListTab(); break;
+      case 'kits': this.renderCabinetKits(); break;
+      case 'bag': this.renderCabinetBag(); break;
+    }
+  }
+
+  renderCabinetAllocations() {
+    const container = document.getElementById('cabinet-allocations');
+    const project = this.data.projects.find(item => item.id === this.cabinetProjectId) ?? this.data.projects[0];
+    const parts = project?.assignedComponents ?? [];
+    container.innerHTML = `
+      <div class="card">
+        <div class="section-toolbar">
+          <label>Proje
+            <select id="cabinet-project" class="form-control">
+              ${this.data.projects.map(item => `<option value="${this.escapeHtml(item.id)}" ${project?.id === item.id ? 'selected' : ''}>${this.escapeHtml(item.title)}</option>`).join('')}
+            </select>
+          </label>
+          ${project ? `<button type="button" class="btn btn-primary admin-only" data-project-id="${this.escapeHtml(project.id)}" onclick="app.openAddBOMModal(this.dataset.projectId)">Malzeme ayır</button>` : ''}
+        </div>
+        <div class="compact-list">
+          ${parts.map((part, index) => `
+            <div class="compact-row">
+              <div>
+                <strong>${this.escapeHtml(part.name)} · ${this.escapeHtml(part.qty)} adet</strong>${this.sourceCheckLabel(part.source)}
+                <div class="inline-actions">${this.renderBOMStockLinks(project, part, index)}</div>
+              </div>
+              <button type="button" class="btn btn-sm btn-secondary admin-only" data-project-id="${this.escapeHtml(project.id)}"
+                onclick="app.openComponentOperation(this.dataset.projectId, ${index})">İade / Sarf</button>
+            </div>
+          `).join('') || `<p>${project ? 'Bu projede malzeme kaydı yok.' : 'Henüz proje kaydı yok.'}</p>`}
+        </div>
+      </div>`;
+    document.getElementById('cabinet-project').addEventListener('change', event => this.openCabinet('allocations', event.target.value));
+  }
+
+  openStockOperation(itemId = '') {
+    if (!this.checkAdminPermission()) return;
+    this.stockComponentOperation = null;
+    const select = document.getElementById('stock-item');
+    select.replaceChildren(new Option('Malzeme seçin', ''));
+    for (const item of this.data.inventory) {
+      select.add(new Option([item.name, item.model].filter(Boolean).join(' · '), item.id));
+    }
+    select.value = itemId;
+    document.getElementById('stock-item-field').hidden = false;
+    document.getElementById('stock-operation-title').textContent = 'Stok işlemi';
+    const operation = document.getElementById('stock-operation-type');
+    operation.replaceChildren(new Option('Stok girişi', 'giris'), new Option('Stok çıkışı', 'cikis'), new Option('Sayım / düzeltme', 'sayim'));
+    if (this.data.inventory.some(item => item.id === itemId && KovanData.remaining(item) === null)) operation.value = 'sayim';
+    const quantity = document.getElementById('stock-operation-qty');
+    quantity.removeAttribute('max');
+    quantity.value = '';
+    document.getElementById('stock-operation-note').value = '';
+    this.updateStockQuantityLabel();
+    document.getElementById('modal-stock-operation').classList.add('active');
+  }
+
+  openComponentOperation(projectId, index) {
+    if (!this.checkAdminPermission()) return;
+    const project = this.data.projects.find(item => item.id === projectId);
+    const part = project?.assignedComponents?.[index];
+    if (!part) return;
+    this.stockComponentOperation = { projectId, index, signature: JSON.stringify(part) };
+    const linked = KovanData.componentInventories(this.data.inventory, part).length;
+    document.getElementById('stock-item-field').hidden = true;
+    document.getElementById('stock-operation-title').textContent = part.name;
+    const operation = document.getElementById('stock-operation-type');
+    operation.replaceChildren(new Option(linked ? 'Stoka iade' : 'Proje listesinden düş', 'iade'));
+    if (linked) operation.add(new Option('Sarf / tüketim', 'sarf'));
+    const quantity = document.getElementById('stock-operation-qty');
+    quantity.max = part.qty;
+    quantity.value = part.qty;
+    document.getElementById('stock-operation-note').value = '';
+    this.updateStockQuantityLabel();
+    document.getElementById('modal-stock-operation').classList.add('active');
+  }
+
+  updateStockQuantityLabel() {
+    const isCount = document.getElementById('stock-operation-type').value === 'sayim';
+    document.getElementById('stock-operation-qty-label').textContent = isCount ? 'Sayılan toplam stok' : 'Miktar';
+    document.getElementById('stock-operation-qty').min = isCount ? 0 : 1;
+  }
+
+  async saveStockOperation(event) {
+    event.preventDefault();
+    if (!this.checkAdminPermission()) return;
+    const data = this.loadData();
+    const type = document.getElementById('stock-operation-type').value;
+    const qty = document.getElementById('stock-operation-qty').valueAsNumber;
+    const note = document.getElementById('stock-operation-note').value.trim();
+    let saved = false;
+    if (this.stockComponentOperation) {
+      const { projectId, index, signature } = this.stockComponentOperation;
+      const project = data.projects.find(item => item.id === projectId);
+      const part = project?.assignedComponents?.[index];
+      if (JSON.stringify(part) !== signature) {
+        this.showToast('Projenin malzeme kaydı değişti. İşlemi yeniden açın.', 'warning');
+        return;
+      }
+      saved = type === 'sarf'
+        ? KovanData.consumeComponent(data, project, index, qty, note)
+        : KovanData.removeComponent(data.inventory, project, index, data, qty, note);
+    } else {
+      const id = document.getElementById('stock-item').value;
+      const item = data.inventory.find(item => item.id === id);
+      saved = !!item && KovanData.changeStock(data, item, type, qty, note);
+    }
+    if (!saved) {
+      this.showToast('Miktarı ve kalan stoku kontrol edin. Adedi bilinmeyen malzeme için önce sayım yapın.', 'warning');
+      return;
+    }
+    if (!await this.saveData(data)) return;
+    this.data = data;
+    this.closeAllModals();
+    this.render();
+    this.showToast('Stok işlemi kaydedildi.', 'success');
+  }
+
+  renderStockMovements() {
+    const container = document.getElementById('cabinet-movements');
+    const filter = this.stockMovementFilter ?? '';
+    const movements = this.data.stockMovements;
+    const names = new Map(movements.map(entry => [entry.inventoryId, [entry.name, entry.model].filter(Boolean).join(' · ')]));
+    const entries = movements.filter(entry => !filter || entry.inventoryId === filter).reverse();
+    container.innerHTML = `
+      <div class="card">
+        <div class="section-toolbar">
+          <label>Malzemeye göre süz
+            <select class="form-control" id="stock-history-filter">
+              <option value="">Tüm malzemeler</option>
+              ${[...names].map(([id, name]) => `<option value="${this.escapeHtml(id)}" ${filter === id ? 'selected' : ''}>${this.escapeHtml(name)}</option>`).join('')}
+            </select>
+          </label>
+          <button type="button" class="btn btn-primary" onclick="app.openStockOperation(document.getElementById('stock-history-filter').value)">Stok işlemi</button>
+        </div>
+        ${entries.length ? KovanReports.movementTable(entries) : '<p>Kayıtlı stok hareketi yok. İlk stok işlemi burada görünecek.</p>'}
+      </div>`;
+    document.getElementById('stock-history-filter').addEventListener('change', event => {
+      this.stockMovementFilter = event.target.value;
+      this.renderStockMovements();
+    });
+  }
+
+  renderCabinetKits() {
+    const container = document.getElementById('cabinet-kits');
+    container.innerHTML = `
+      <div class="section-toolbar">
+        <h2>Robot Kitleri</h2>
+        <button type="button" class="btn btn-primary" onclick="app.openKitEditor()">Kit ekle</button>
+      </div>
+      <div id="kit-editor"></div>
+      <div class="grid-3">
+        ${this.data.materialKits.map((kit, index) => `
+          <article class="card">
+            <h3>${this.escapeHtml(kit.name)}</h3>
+            ${kit.notes ? `<p>${this.escapeHtml(kit.notes)}</p>` : ''}
+            <ul class="material-kit-list">
+              ${kit.items.map(part => `<li>${this.escapeHtml(part.name)} · ${this.escapeHtml(part.qty)} adet${this.sourceCheckLabel(part.source)}</li>`).join('')}
+            </ul>
+            <div class="inline-actions">
+              <button type="button" class="btn btn-sm btn-secondary" onclick="app.openKitEditor(${index})">Düzenle</button>
+              <button type="button" class="btn btn-sm btn-danger" onclick="app.deleteKit(${index})">Sil</button>
+            </div>
+          </article>`).join('') || '<p>Henüz kit kaydı yok.</p>'}
+      </div>`;
+  }
+
+  kitPartFields(part = {}, index = '') {
+    return `<div class="kit-part-fields" data-original-index="${index}">
+      <input class="form-control" required aria-label="Kit malzemesi" placeholder="Malzeme adı" maxlength="160" value="${this.escapeHtml(part.name)}">
+      <input class="form-control" required aria-label="Kit malzemesi adedi" type="number" min="1" step="1" value="${this.escapeHtml(part.qty ?? 1)}">
+      <button type="button" class="btn btn-secondary" onclick="this.parentElement.remove()">Kaldır</button>
+    </div>`;
+  }
+
+  openKitEditor(index = null) {
+    if (!this.checkAdminPermission()) return;
+    const kit = this.data.materialKits[index];
+    this.kitDraft = { index, previous: JSON.stringify(kit) };
+    const editor = document.getElementById('kit-editor');
+    editor.innerHTML = `<form class="card compact-editor" onsubmit="app.saveKit(event)">
+      <label>Kit adı <input class="form-control" id="kit-name" required maxlength="160" value="${this.escapeHtml(kit?.name)}"></label>
+      <label>Not <input class="form-control" id="kit-note" maxlength="200" value="${this.escapeHtml(kit?.notes)}"></label>
+      <div id="kit-items">${kit?.items.map((part, i) => this.kitPartFields(part, i)).join('') ?? this.kitPartFields()}</div>
+      <div class="inline-actions">
+        <button type="button" class="btn btn-secondary" onclick="app.addKitPartField()">Satır ekle</button>
+        <button type="submit" class="btn btn-primary">Kaydet</button>
+        <button type="button" class="btn btn-secondary" onclick="app.renderCabinetKits()">İptal</button>
+      </div>
+    </form>`;
+    document.getElementById('kit-name').focus();
+  }
+
+  addKitPartField() {
+    document.getElementById('kit-items').insertAdjacentHTML('beforeend', this.kitPartFields());
+  }
+
+  async saveKit(event) {
+    event.preventDefault();
+    if (!this.checkAdminPermission() || !this.kitDraft) return;
+    const data = this.loadData();
+    const { index, previous } = this.kitDraft;
+    const old = data.materialKits[index];
+    if (JSON.stringify(old) !== previous) {
+      this.showToast('Kit başka bir ekranda değiştirildi. Yeniden açın.', 'warning');
+      return;
+    }
+
+    const name = document.getElementById('kit-name').value.trim();
+    const notes = document.getElementById('kit-note').value.trim();
+    const items = [...document.querySelectorAll('#kit-items .kit-part-fields')].map(row => {
+      const [item, quantity] = row.querySelectorAll('input');
+      return { ...old?.items[row.dataset.originalIndex], name: item.value.trim(), qty: quantity.valueAsNumber };
+    });
+    if (!name || !items.length || items.some(part => !part.name || !Number.isSafeInteger(part.qty) || part.qty < 1)) {
+      this.showToast('Kit adını ve malzeme miktarlarını kontrol edin.', 'warning');
+      return;
+    }
+    if (data.materialKits.some((kit, i) => i !== index && kit.name.toLocaleLowerCase('tr-TR') === name.toLocaleLowerCase('tr-TR'))) {
+      this.showToast('Bu adda bir kit zaten var.', 'warning');
+      return;
+    }
+    const kit = { ...old, name, notes, items };
+    if (index === null) data.materialKits.push(kit);
+    else data.materialKits[index] = kit;
+    if (!await this.saveData(data)) return;
+    this.data = data;
+    this.renderCabinetKits();
+  }
+
+  async deleteKit(index) {
+    if (!this.checkAdminPermission()) return;
+    const shown = this.data.materialKits[index];
+    const data = this.loadData();
+    if (!shown || JSON.stringify(data.materialKits[index]) !== JSON.stringify(shown) ||
+      !confirm(`“${shown.name}” kiti silinsin mi?`)) return;
+    data.materialKits.splice(index, 1);
+    if (!await this.saveData(data)) return;
+    this.data = data;
+    this.renderCabinetKits();
+  }
+
+  renderCabinetBag() {
+    const container = document.getElementById('cabinet-bag');
+    const items = this.data.travelBagChecklist;
+    container.innerHTML = `
+      <div class="card">
+        <div class="section-toolbar">
+          <h2>Yarışma Çantası</h2>
+          <span>${items.filter(item => item.checked).length} / ${items.length} hazır</span>
+        </div>
+        <form class="section-toolbar" onsubmit="app.addBagItem(event)">
+          <label>Madde <input class="form-control" required maxlength="160" id="cabinet-bag-item"></label>
+          <label>Kategori <input class="form-control" maxlength="80" id="cabinet-bag-category"></label>
+          <button type="submit" class="btn btn-primary">Ekle</button>
+        </form>
+        <div class="compact-list">
+          ${items.map(item => `
+            <div class="compact-row">
+              <label>
+                <input type="checkbox" data-item-id="${this.escapeHtml(item.id)}" ${item.checked ? 'checked' : ''}
+                  onchange="app.updateBagItem(this.dataset.itemId, this.checked)"> ${this.escapeHtml(item.item)}
+                ${item.category ? ' · ' + this.escapeHtml(item.category) : ''}
+              </label>
+              <button type="button" class="btn btn-sm btn-danger" data-item-id="${this.escapeHtml(item.id)}"
+                onclick="app.updateBagItem(this.dataset.itemId, null)">Sil</button>
+            </div>`).join('') || '<p>Çanta listesi boş.</p>'}
+        </div>
+      </div>`;
+  }
+
+  async addBagItem(event) {
+    event.preventDefault();
+    if (!this.checkAdminPermission()) return;
+    const item = document.getElementById('cabinet-bag-item').value.trim();
+    const category = document.getElementById('cabinet-bag-category').value.trim();
+    if (!item) return;
+    const data = this.loadData();
+    data.travelBagChecklist.push({ id: 'bag-' + Date.now(), item, category, checked: false });
+    if (!await this.saveData(data)) return;
+    this.data = data;
+    this.renderCabinetBag();
+  }
+
+  async updateBagItem(id, checked) {
+    if (!this.checkAdminPermission()) return;
+    const data = this.loadData();
+    const index = data.travelBagChecklist.findIndex(item => item.id === id);
+    if (index < 0) return;
+    if (checked === null) {
+      if (!confirm('Bu madde çanta listesinden silinsin mi?')) return;
+      data.travelBagChecklist.splice(index, 1);
+    } else {
+      data.travelBagChecklist[index].checked = checked;
+    }
+    if (!await this.saveData(data)) return;
+    this.data = data;
+    this.renderCabinetBag();
   }
 
   getFilteredProjects() {
@@ -918,7 +1394,7 @@ class AtolyeProApp {
     const completedTasksCount = tasks.filter(t => t.status === 'done').length;
     const taskCompletionRate = tasks.length ? Math.round((completedTasksCount / tasks.length) * 100) : 0;
     
-    const lowStockCount = this.data.inventory.filter(i => (i.totalStock - i.usedStock) <= 2).length;
+    const lowStockCount = this.data.inventory.filter(i => (KovanData.remaining(i) ?? Infinity) <= 2).length;
 
     container.innerHTML = `
       <!-- Hero Geri Sayım Banner -->
@@ -979,23 +1455,19 @@ class AtolyeProApp {
               </div>
 
               <div style="display: flex; flex-direction: column; gap: 8px; max-height: 280px; overflow-y: auto;">
-                ${this.data.inventory.filter(i => (i.totalStock - i.usedStock) <= 2).map(item => {
-                  const remaining = item.totalStock - item.usedStock;
+                ${this.data.inventory.filter(i => (KovanData.remaining(i) ?? Infinity) <= 2).map(item => {
+                  const remaining = KovanData.remaining(item);
                   const isEmp = remaining <= 0;
                   return `
                     <div style="background: var(--bg-card-inner); border: 1px solid ${isEmp ? 'rgba(244, 63, 94, 0.4)' : 'rgba(245, 158, 11, 0.4)'}; padding: 10px; border-radius: var(--radius-md);">
                       <div style="display: flex; justify-content: space-between; align-items: flex-start;">
-                        <strong style="color: var(--text-main); font-size: 0.85rem;">${item.name}</strong>
+                        <strong style="color: var(--text-main); font-size: 0.85rem;">${this.escapeHtml(item.name)}</strong>
                         <span class="stock-badge ${isEmp ? 'stock-empty' : 'stock-low'}" style="font-size: 0.7rem; padding: 2px 6px;">
                           ${isEmp ? 'TÜKENDİ' : 'AZALDI (' + remaining + ' ' + item.unit + ')'}
                         </span>
                       </div>
                       <div style="font-size: 0.75rem; color: var(--text-muted); margin-top: 4px;">
-                        📂 ${item.category} • 📍 ${item.location || 'Atölye'}
-                      </div>
-                      <div style="margin-top: 8px; display: flex; justify-content: space-between; align-items: center;">
-                        <button class="btn btn-sm btn-secondary" style="padding: 2px 6px; font-size: 0.72rem;" onclick="app.showInventoryUsageDetails('${item.id}')">Kullanımlar</button>
-                        <button class="btn btn-sm btn-primary admin-only" style="padding: 2px 6px; font-size: 0.72rem;" onclick="app.adjustStock('${item.id}', 5)">+5 Stok Ekle</button>
+                        📂 ${this.escapeHtml(item.category)}${item.location ? ' • ' + this.escapeHtml(item.location) : ''}
                       </div>
                     </div>
                   `;
@@ -1042,17 +1514,17 @@ class AtolyeProApp {
   }
 
   createProjectMiniRowHtml(project) {
-    const comp = this.data.competitions.find(c => c.id === project.competitionId);
+    const events = KovanData.projectEvents(project, this.data.competitions);
     return `
       <div style="background: var(--bg-card-inner); border: 1px solid var(--border-color); padding: 12px 16px; border-radius: var(--radius-md); display: flex; justify-content: space-between; align-items: center; gap: 12px;">
         <div style="flex: 1; min-width: 0;">
-          <div style="font-weight: 800; font-size: 0.96rem; color: var(--text-main); line-height: 1.3;">${project.title}</div>
+          <div style="font-weight: 800; font-size: 0.96rem; color: var(--text-main); line-height: 1.3;">${this.escapeHtml(project.title)}</div>
           <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 4px;">
-            <span style="color: var(--text-muted); font-weight: 600;">🏆 ${comp ? comp.title : ''} (${project.category})</span>
+            <span style="color: var(--text-muted); font-weight: 600;">${this.escapeHtml(events.map(item => item.title).join(', ') || project.category || '')}</span>
           </div>
         </div>
         <div style="text-align: right; flex-shrink: 0; min-width: 75px;">
-          <div style="font-size: 1.1rem; font-weight: 800; color: var(--accent-cyan); white-space: nowrap;">%${project.progress}</div>
+          <div style="font-size: 1.1rem; font-weight: 800; color: var(--accent-cyan); white-space: nowrap;">${Number.isFinite(project.progress) ? "%" + project.progress : "—"}</div>
           <div style="font-size: 0.75rem; color: var(--text-muted); font-weight: 700; white-space: nowrap;">İlerleme</div>
         </div>
       </div>
@@ -1120,48 +1592,47 @@ class AtolyeProApp {
   // 5. PROJELER & ROBOTLAR MODÜLÜ
   renderProjects() {
     const container = document.getElementById('tab-projects');
-    const projects = this.getFilteredProjects();
-
-    if (!projects || projects.length === 0) {
-      container.innerHTML = `
-        <div class="section-header">
-          <div class="section-title">🤖 Projeler ve Robotlar <span>(0)</span></div>
-          <div class="filter-bar">
-            <button class="btn btn-primary admin-only" onclick="app.openProjectModal()">+ Yeni Proje / Robot Ekle</button>
-          </div>
-        </div>
-
-        <div class="empty-state-card" style="text-align: center; padding: 48px 20px; background: var(--bg-card); border: 1px dashed var(--border-color); border-radius: var(--radius-lg); margin-top: 14px;">
-          <div style="font-size: 3.2rem; margin-bottom: 12px;">🤖</div>
-          <h3 style="font-size: 1.25rem; font-weight: 800; color: var(--text-main); margin-bottom: 8px;">Henüz Kayıtlı Robot / Proje Bulunmuyor</h3>
-          <p style="font-size: 0.88rem; color: var(--text-muted); max-width: 480px; margin: 0 auto 20px; line-height: 1.5;">
-            Sistem temiz bir başlangıç şablonundadır. Yeni bir robot projesi tanımlayabilir veya Yönetim Panelinden hazır MEB Robot / TEKNOFEST örnek veri setini yükleyebilirsiniz.
-          </p>
-          <div style="display: flex; gap: 12px; justify-content: center; flex-wrap: wrap;">
-            <button class="btn btn-primary admin-only" onclick="app.openProjectModal()">+ Yeni Proje Ekle</button>
-            <a href="admin.html" class="btn btn-secondary">💾 Yönetim Paneli & Örnek Veri</a>
-          </div>
-        </div>
-      `;
-      return;
-    }
-
+    const events = KovanData.projectEventOptions(this.data.competitions);
+    const selected = this.projectEventFilter;
+    this.projectEventFilter = selected === 'unassigned' || events.some(item => item.id === selected) ? selected : '';
     container.innerHTML = `
       <div class="section-header">
-        <div class="section-title">🤖 Projeler ve Robotlar <span>(${projects.length})</span></div>
-        <div class="filter-bar">
-          <button class="btn btn-primary admin-only" onclick="app.openProjectModal()">+ Yeni Proje / Robot Ekle</button>
+        <h1 class="section-title">Projeler</h1>
+        <div class="section-toolbar">
+          <label for="project-event-filter">Yarışma veya sergi
+            <select class="form-control" id="project-event-filter">
+              <option value="">Tüm projeler</option>
+              <option value="unassigned">Atanmamış projeler</option>
+              ${events.map(item => `<option value="${this.escapeHtml(item.id)}">${item.competitionId ? 'Takip · ' : ''}${this.escapeHtml(item.title)}</option>`).join('')}
+            </select>
+          </label>
+          <button type="button" class="btn btn-primary admin-only" onclick="app.openProjectModal()">+ Yeni Proje</button>
         </div>
       </div>
-
-      <div class="grid-4">
-        ${projects.map(p => this.createProjectCardHtml(p)).join('')}
-      </div>
+      <p class="project-result-count" id="project-result-count" role="status"></p>
+      <div id="project-results"></div>
     `;
+    const filter = document.getElementById('project-event-filter');
+    filter.value = this.projectEventFilter;
+    filter.addEventListener('change', event => {
+      this.projectEventFilter = event.target.value;
+      this.renderProjectResults();
+    });
+    this.renderProjectResults();
   }
 
-  createProjectCardHtml(p) {
-    const comp = this.data.competitions.find(c => c.id === p.competitionId);
+  renderProjectResults() {
+    const filter = this.projectEventFilter;
+    const projects = this.data.projects
+      .map(project => ({ project, events: KovanData.projectEvents(project, this.data.competitions) }))
+      .filter(({ events }) => !filter || (filter === 'unassigned' ? !events.length : events.some(item => item.id === filter)));
+    document.getElementById('project-result-count').textContent = `${projects.length} proje`;
+    document.getElementById('project-results').innerHTML = projects.length
+      ? `<div class="grid-4">${projects.map(({ project, events }) => this.createProjectCardHtml(project, events)).join('')}</div>`
+      : `<p class="card">${filter ? 'Bu seçime uyan proje yok.' : 'Henüz proje kaydı yok.'}</p>`;
+  }
+
+  createProjectCardHtml(p, events) {
     const projectTasks = this.data.tasks.filter(t => t.projectId === p.id);
     const completedTasks = projectTasks.filter(t => t.status === 'done').length;
     const students = this.data.students.filter(s => p.assignedStudents && p.assignedStudents.includes(s.id));
@@ -1176,14 +1647,14 @@ class AtolyeProApp {
             <div style="width: 34px; height: 34px; background: var(--bg-card-inner); border: 1px solid var(--border-color); border-radius: var(--radius-md); display: flex; align-items: center; justify-content: center; font-size: 18px; box-shadow: var(--shadow-sm);">
               ${icon}
             </div>
-            <span class="badge-status status-${p.status}" style="font-size: 0.72rem; font-weight: 800; padding: 4px 8px;">
-              ${p.status === 'idea' ? '💡 Fikir' : p.status === 'design' ? '✏️ Tasarım' : p.status === 'building' ? '🛠️ Montaj' : p.status === 'coding' ? '💻 Kodlama' : p.status === 'testing' ? '🔍 Test' : '🏆 Hazır!'}
+            <span class="badge-status status-${this.escapeHtml(p.status)}" style="font-size: 0.72rem; font-weight: 800; padding: 4px 8px;">
+              ${p.status === 'idea' ? '💡 Fikir' : p.status === 'design' ? '✏️ Tasarım' : p.status === 'building' ? '🛠️ Montaj' : p.status === 'coding' ? '💻 Kodlama' : p.status === 'testing' ? '🔍 Test' : p.status === 'ready' ? '🏆 Hazır!' : 'Durum belirtilmedi'}
             </span>
           </div>
 
           <!-- Ekip Üyeleri Avatarları (Üste Taşındı) -->
           <div class="avatar-group" title="Proje Takım Üyeleri">
-            ${students.map(s => `<div class="avatar" style="width: 26px; height: 26px; font-size: 0.68rem;" title="${s.fullName}">${s.fullName.substring(0, 2).toUpperCase()}</div>`).join('')}
+            ${students.map(s => `<div class="avatar" style="width: 26px; height: 26px; font-size: 0.68rem;" title="${this.escapeHtml(s.fullName)}">${this.escapeHtml(s.fullName.substring(0, 2).toUpperCase())}</div>`).join('')}
             ${students.length === 0 ? '<span style="font-size:0.68rem; color:var(--text-muted);">Atanmadı</span>' : ''}
           </div>
         </div>
@@ -1192,26 +1663,25 @@ class AtolyeProApp {
         <div style="padding: 12px 14px; display: flex; flex-direction: column; flex: 1; gap: 8px;">
           
           <div>
-            <h3 class="project-title" style="font-size: 1.02rem; font-weight: 800; color: var(--text-main); margin-bottom: 2px; cursor: pointer; line-height: 1.3;" onclick="app.openProjectDetailView('${p.id}')">
-              ${p.title} ↗
+            <h3 class="project-title" style="font-size: 1.02rem; font-weight: 800; color: var(--text-main); margin-bottom: 2px; line-height: 1.3;">
+              <button class="project-title-link" type="button" data-project-id="${this.escapeHtml(p.id)}" onclick="app.openProjectDetailView(this.dataset.projectId)">${this.escapeHtml(p.title)}</button>
             </h3>
-            <div style="font-size: 0.78rem; color: #38bdf8; font-weight: 700; display: flex; align-items: center; gap: 4px;">
-              🏆 ${comp ? comp.title : 'Genel Proje'}
-            </div>
+            ${events.length ? `<ul class="project-event-tags" aria-label="Yarışma ve sergiler">
+              ${events.map(item => `<li>${this.escapeHtml(item.title)}</li>`).join('')}
+            </ul>` : ''}
           </div>
 
-          <p style="font-size: 0.8rem; color: var(--text-muted); line-height: 1.3; margin: 0;">
-            ${p.description || 'Proje detay açıklaması.'}
-          </p>
+          ${p.description ? `<p style="font-size: 0.8rem; color: var(--text-muted); line-height: 1.3; margin: 0;">
+            ${this.escapeHtml(p.description)}</p>` : ''}
 
           <!-- İlerleme Çubuğu -->
           <div style="background: var(--bg-card-inner); padding: 8px 10px; border-radius: var(--radius-md); border: 1px solid var(--border-color);">
             <div style="display: flex; justify-content: space-between; font-size: 0.75rem; color: var(--text-muted); margin-bottom: 3px; font-weight: 700;">
               <span>İlerleme Seviyesi</span>
-              <strong style="color: #38bdf8;">%${p.progress}</strong>
+              <strong style="color: #38bdf8;">${Number.isFinite(p.progress) ? "%" + p.progress : "—"}</strong>
             </div>
             <div class="progress-bar-bg" style="height: 6px;">
-              <div class="progress-bar-fill" style="width: ${p.progress}%;"></div>
+              <div class="progress-bar-fill" style="width: ${Number.isFinite(p.progress) ? p.progress : 0}%;"></div>
             </div>
           </div>
 
@@ -1230,12 +1700,12 @@ class AtolyeProApp {
 
         <!-- Dikey Alt Aksiyon Butonları -->
         <div style="padding: 10px 14px; background: var(--bg-card-inner); border-top: 1px solid var(--border-color); display: flex; flex-direction: column; gap: 6px;">
-          <button onclick="app.openProjectDetailView('${p.id}')" class="btn btn-cyan btn-sm" style="width: 100%; font-weight: 800; justify-content: center; text-decoration: none; padding: 6px 8px; font-size: 0.82rem;">
+          <button data-project-id="${this.escapeHtml(p.id)}" onclick="app.openProjectDetailView(this.dataset.projectId)" class="btn btn-cyan btn-sm" style="width: 100%; font-weight: 800; justify-content: center; text-decoration: none; padding: 6px 8px; font-size: 0.82rem;">
             ${p.projectType === 'weekly' ? '🗓️ Haftalık Süreç Sayfasına Git' : '🚀 Çalışma Sayfasına Git'}
           </button>
           <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px;" class="admin-only">
-            <button class="btn btn-sm btn-secondary" onclick="app.openProjectModal('${p.id}')">✏️ Düzenle</button>
-            <button class="btn btn-sm btn-danger" onclick="app.deleteProject('${p.id}')">🗑️ Sil</button>
+            <button class="btn btn-sm btn-secondary" data-project-id="${this.escapeHtml(p.id)}" onclick="app.openProjectModal(this.dataset.projectId)">✏️ Düzenle</button>
+            <button class="btn btn-sm btn-danger" data-project-id="${this.escapeHtml(p.id)}" onclick="app.deleteProject(this.dataset.projectId)">🗑️ Sil</button>
           </div>
         </div>
 
@@ -1243,100 +1713,84 @@ class AtolyeProApp {
     `;
   }
 
-  saveProjectFromForm(e) {
-    if (e) e.preventDefault();
+  async saveProjectFromForm(event) {
+    if (event) event.preventDefault();
     if (!this.checkAdminPermission()) return;
-    const id = document.getElementById('proj-id').value;
-    const title = document.getElementById('proj-title').value;
-    const compSelect = document.getElementById('proj-competition');
-    const competitionId = (compSelect && compSelect.value) ? compSelect.value : (this.data.competitions[0] ? this.data.competitions[0].id : 'comp-1');
-    const category = document.getElementById('proj-category').value || 'Robotik & Yazılım';
-    const status = document.getElementById('proj-status').value || 'coding';
-    const progress = parseInt(document.getElementById('proj-progress').value) || 0;
-    const description = document.getElementById('proj-description').value || '';
-
-    if (!title || title.trim() === '') {
-      this.showToast('Lütfen proje/robot adını giriniz.', 'warning');
+    const input = id => document.getElementById(id);
+    const id = input('proj-id').value;
+    const title = input('proj-title').value.trim();
+    if (!title) {
+      this.showToast('Proje adını girin.', 'warning');
       return;
     }
 
-    if (id) {
-      const p = this.data.projects.find(x => x.id === id);
-      if (p) {
-        p.title = title.trim();
-        p.competitionId = competitionId;
-        p.category = category;
-        p.status = status;
-        p.progress = progress;
-        p.description = description;
-      }
-      this.showToast('Proje başarıyla güncellendi.', 'success');
-    } else {
-      const newId = 'proj-' + Date.now();
-      const newProject = {
-        id: newId,
-        title: title.trim(),
-        competitionId: competitionId,
-        category: category,
-        status: status,
-        progress: progress,
-        description: description,
-        captain: 'Bilgisayar Öğretmeni',
-        assignedStudents: [],
-        assignedComponents: []
-      };
-      this.data.projects.push(newProject);
-      this.showToast('Yeni proje/robot başarıyla eklendi! 🚀', 'success');
+    const data = this.loadData();
+    const project = id
+      ? data.projects.find(item => item.id === id)
+      : { id: 'proj-' + Date.now(), assignedStudents: [], assignedComponents: [] };
+    if (!project) {
+      this.showToast('Bu proje başka bir ekranda silindi.', 'warning');
+      return;
     }
 
-    this.saveData();
+    const checked = new Set(Array.from(input('proj-events').querySelectorAll('input:checked'), item => item.value));
+    const events = KovanData.projectEventOptions(data.competitions).filter(item => checked.has(item.id));
+    const progress = input('proj-progress');
+    Object.assign(project, {
+      title,
+      eventIds: events.map(item => item.id),
+      competitionId: events.find(item => item.competitionId)?.competitionId ?? '',
+      category: input('proj-category').value.trim(),
+      status: input('proj-status').value,
+      progress: progress.value === '' ? null : progress.valueAsNumber,
+      description: input('proj-description').value
+    });
+    if (!id) data.projects.push(project);
+
+    if (!await this.saveData(data)) return;
+    this.data = data;
     this.closeAllModals();
     this.render();
+    this.showToast(id ? 'Proje güncellendi.' : 'Proje eklendi.', 'success');
   }
 
   openProjectModal(projectId = null) {
     if (!this.checkAdminPermission()) return;
-    const modal = document.getElementById('modal-project');
-    const form = document.getElementById('form-project');
-    const titleEl = document.getElementById('modal-project-title');
-    
-    // Select seçeneklerini doldur (Yarışmalar)
-    const compSelect = document.getElementById('proj-competition');
-    if (compSelect) {
-      if (this.data.competitions && this.data.competitions.length > 0) {
-        compSelect.innerHTML = this.data.competitions.map(c => `<option value="${c.id}">${c.title}</option>`).join('');
-      } else {
-        compSelect.innerHTML = '<option value="comp-1">MEB Robot Yarışması 2026</option>';
-      }
-    }
+    const project = this.data.projects.find(item => item.id === projectId);
+    if (projectId && !project) return;
 
-    if (projectId) {
-      const p = this.data.projects.find(x => x.id === projectId);
-      if (p) {
-        if (titleEl) titleEl.textContent = 'Proje / Robot Düzenle';
-        const idInput = document.getElementById('proj-id'); if (idInput) idInput.value = p.id;
-        const titleInput = document.getElementById('proj-title'); if (titleInput) titleInput.value = p.title;
-        if (compSelect && p.competitionId) compSelect.value = p.competitionId;
-        const catInput = document.getElementById('proj-category'); if (catInput) catInput.value = p.category || '';
-        const statusSelect = document.getElementById('proj-status'); if (statusSelect) statusSelect.value = p.status || 'coding';
-        const progInput = document.getElementById('proj-progress'); if (progInput) progInput.value = p.progress || 0;
-        const descInput = document.getElementById('proj-description'); if (descInput) descInput.value = p.description || '';
-      }
-    } else {
-      if (titleEl) titleEl.textContent = 'Yeni Proje / Robot Ekle';
-      if (form) form.reset();
-      const idInput = document.getElementById('proj-id'); if (idInput) idInput.value = '';
-    }
-
-    if (modal) modal.classList.add('active');
+    const input = id => document.getElementById(id);
+    input('form-project').reset();
+    input('modal-project-title').textContent = project ? 'Projeyi Düzenle' : 'Yeni Proje';
+    input('proj-id').value = project?.id ?? '';
+    input('proj-title').value = project?.title ?? '';
+    input('proj-category').value = project?.category ?? '';
+    if (project) input('proj-status').value = project.status ?? '';
+    input('proj-progress').value = project?.progress ?? '';
+    input('proj-description').value = project?.description ?? '';
+    const assigned = new Set(project ? KovanData.projectEvents(project, this.data.competitions).map(item => item.id) : []);
+    input('proj-events').innerHTML = KovanData.projectEventOptions(this.data.competitions).map(item => `
+      <label class="project-event-option">
+        <input type="checkbox" value="${this.escapeHtml(item.id)}" ${assigned.has(item.id) ? 'checked' : ''}>
+        <span>${item.competitionId ? 'Takip · ' : ''}${this.escapeHtml(item.title)}</span>
+      </label>
+    `).join('');
+    input('modal-project').classList.add('active');
   }
 
-  deleteProject(id) {
+  async deleteProject(id) {
     if (!this.checkAdminPermission()) return;
     if (confirm('Bu projeyi ve projeye bağlı görevleri silmek istediğinize emin misiniz?')) {
-      this.data.projects = this.data.projects.filter(p => p.id !== id);
-      this.data.tasks = this.data.tasks.filter(t => t.projectId !== id);
-      this.saveData();
+      const data = this.loadData();
+      const project = data.projects.find(p => p.id === id);
+      if (!project) return;
+      for (let index = (project.assignedComponents?.length ?? 0) - 1; index >= 0; index--) {
+        KovanData.removeComponent(data.inventory, project, index, data);
+      }
+      data.projects = data.projects.filter(p => p.id !== id);
+      data.tasks = data.tasks.filter(t => t.projectId !== id);
+      if (!await this.saveData(data)) return;
+      this.data = data;
       this.render();
       this.showToast('Proje silindi.', 'warning');
     }
@@ -1479,12 +1933,12 @@ class AtolyeProApp {
     }
   }
 
-  updateTaskStatus(taskId, newStatus) {
+  async updateTaskStatus(taskId, newStatus) {
     if (!this.checkAdminPermission()) return;
     const task = this.data.tasks.find(t => t.id === taskId);
     if (task) {
       task.status = newStatus;
-      this.saveData();
+      if (!await this.saveData()) return;
       this.render();
       this.showToast(`Görev durumu güncellendi: ${newStatus.toUpperCase()}`, 'info');
     }
@@ -1550,10 +2004,11 @@ class AtolyeProApp {
     if (modal) modal.classList.add('active');
   }
 
-  deleteTask(id) {
+  async deleteTask(id) {
+    if (!this.checkAdminPermission()) return;
     if (confirm('Bu görevi silmek istediğinize emin misiniz?')) {
       this.data.tasks = this.data.tasks.filter(t => t.id !== id);
-      this.saveData();
+      if (!await this.saveData()) return;
       this.render();
       this.showToast('Görev silindi.', 'warning');
     }
@@ -1561,7 +2016,7 @@ class AtolyeProApp {
 
   // 7. YARIŞMALAR VE KONTROL LİSTESİ
   renderCompetitions() {
-    const container = document.getElementById('tab-competitions');
+    const container = document.getElementById('calendar-competition-content');
     const comps = this.data.competitions || [];
 
     if (!comps || comps.length === 0) {
@@ -1577,11 +2032,10 @@ class AtolyeProApp {
           <div style="font-size: 3.2rem; margin-bottom: 12px;">🏆</div>
           <h3 style="font-size: 1.25rem; font-weight: 800; color: var(--text-main); margin-bottom: 8px;">Kayıtlı Yarışma Bulunmuyor</h3>
           <p style="font-size: 0.88rem; color: var(--text-muted); max-width: 480px; margin: 0 auto 20px; line-height: 1.5;">
-            Takviminizde henüz kayıtlı bir yarışma yok. Yeni yarışma ekleyebilir veya Yönetim Panelinden örnek yarışmaları (MEB Robot, TEKNOFEST) yükleyebilirsiniz.
+            Takip etmek istediğiniz yarışmaları buraya ekleyebilirsiniz.
           </p>
           <div style="display: flex; gap: 12px; justify-content: center; flex-wrap: wrap;">
             <button class="btn btn-primary admin-only" onclick="app.openCompetitionModal()">+ Yeni Yarışma Ekle</button>
-            <a href="admin.html" class="btn btn-secondary">💾 Yönetim Paneli & Örnek Veri</a>
           </div>
         </div>
       `;
@@ -1617,9 +2071,7 @@ class AtolyeProApp {
               <div style="width: ${bagPct}%; height: 100%; background: linear-gradient(90deg, #3b82f6, #10b981);"></div>
             </div>
           </div>
-          <a href="admin.html" class="btn btn-sm btn-secondary" style="font-size: 0.78rem; text-decoration: none; padding: 6px 12px; white-space: nowrap;">
-            📋 Çantayı Yönet & A4 Yazdır →
-          </a>
+          <button type="button" class="btn btn-sm btn-secondary" onclick="app.openCabinet('bag')">Çantayı yönet</button>
         </div>
       </div>
 
@@ -1680,14 +2132,14 @@ class AtolyeProApp {
     `;
   }
 
-  toggleChecklistItem(compId, itemId) {
+  async toggleChecklistItem(compId, itemId) {
     if (!this.checkAdminPermission()) return;
     const comp = this.data.competitions.find(c => c.id === compId);
     if (comp && comp.checklist) {
       const item = comp.checklist.find(i => i.id === itemId);
       if (item) {
         item.done = !item.done;
-        this.saveData();
+        if (!await this.saveData()) return;
         this.render();
       }
     }
@@ -1748,7 +2200,7 @@ class AtolyeProApp {
     if (modal) modal.classList.add('active');
   }
 
-  saveCompetitionFromForm(e) {
+  async saveCompetitionFromForm(e) {
     if (e) e.preventDefault();
     if (!this.checkAdminPermission()) return;
 
@@ -1805,16 +2257,16 @@ class AtolyeProApp {
       this.showToast('Yeni yarışma takvime eklendi!', 'success');
     }
 
-    this.saveData();
+    if (!await this.saveData()) return;
     this.closeAllModals();
     this.render();
   }
 
-  deleteCompetition(id) {
+  async deleteCompetition(id) {
     if (!this.checkAdminPermission()) return;
     if (confirm('Bu yarışmayı silmek istediğinize emin misiniz?')) {
       this.data.competitions = this.data.competitions.filter(c => c.id !== id);
-      this.saveData();
+      if (!await this.saveData()) return;
       this.render();
       this.showToast('Yarışma silindi.', 'warning');
     }
@@ -1829,9 +2281,10 @@ class AtolyeProApp {
     
     // Stok İstatistikleri Hesabı
     const totalItems = items.length;
-    const okCount = items.filter(i => (i.totalStock - i.usedStock) > 2).length;
-    const lowCount = items.filter(i => (i.totalStock - i.usedStock) <= 2 && (i.totalStock - i.usedStock) > 0).length;
-    const emptyCount = items.filter(i => (i.totalStock - i.usedStock) <= 0).length;
+    const unknownCount = items.filter(item => KovanData.remaining(item) === null).length;
+    const okCount = items.filter(i => KovanData.remaining(i) > 2).length;
+    const lowCount = items.filter(i => (KovanData.remaining(i) ?? Infinity) <= 2 && KovanData.remaining(i) > 0).length;
+    const emptyCount = items.filter(i => (KovanData.remaining(i) ?? Infinity) <= 0).length;
 
     // Aktif Filtre & Görünüm Modu
     this.selectedInvCategory = this.selectedInvCategory || 'Tümü';
@@ -1844,24 +2297,28 @@ class AtolyeProApp {
     // Filtrelenmiş Parçalar
     const filteredItems = items.filter(i => {
       let matchesCategory = true;
-      if (this.selectedInvCategory === 'AZALAN') {
-        matchesCategory = (i.totalStock - i.usedStock) <= 2 && (i.totalStock - i.usedStock) > 0;
+      if (this.selectedInvCategory === 'BELIRSIZ') {
+        matchesCategory = KovanData.remaining(i) === null;
+      } else if (this.selectedInvCategory === 'AZALAN') {
+        matchesCategory = (KovanData.remaining(i) ?? Infinity) <= 2 && KovanData.remaining(i) > 0;
       } else if (this.selectedInvCategory === 'TUKENDI') {
-        matchesCategory = (i.totalStock - i.usedStock) <= 0;
+        matchesCategory = (KovanData.remaining(i) ?? Infinity) <= 0;
       } else if (this.selectedInvCategory !== 'Tümü') {
         matchesCategory = i.category === this.selectedInvCategory;
       }
 
-      const q = this.inventorySearchQuery.toLowerCase();
-      const matchesSearch = !q || i.name.toLowerCase().includes(q) || (i.category && i.category.toLowerCase().includes(q)) || (i.location && i.location.toLowerCase().includes(q));
+      const q = this.inventorySearchQuery.trim().toLocaleLowerCase('tr-TR');
+      const matchesSearch = !q || [i.name, i.model, i.category, i.location, i.notes, i.stockNote]
+        .some(value => String(value ?? '').toLocaleLowerCase('tr-TR').includes(q));
       return matchesCategory && matchesSearch;
     });
 
     container.innerHTML = `
       <div class="section-header">
-        <div class="section-title">📦 Atölye Malzeme ve Envanter Takibi <span>(${filteredItems.length}/${totalItems})</span></div>
+        <div class="section-title">Envanter <span>(${filteredItems.length}/${totalItems})</span></div>
         <div class="filter-bar">
           <button class="btn btn-primary admin-only" onclick="app.openInventoryModal()">+ Yeni Malzeme Ekle</button>
+          ${KovanData.hasWorkbook && !this.cloud ? '<button class="btn btn-secondary admin-only" onclick="app.loadWorkbookData()">Excel kayıtlarını ekle</button>' : ''}
         </div>
       </div>
 
@@ -1900,9 +2357,17 @@ class AtolyeProApp {
         </div>
       </div>
 
-      <!-- Arama Kutusu (Sadece Arama Inputu) -->
+      <div class="filter-bar" style="margin-bottom: 12px; flex-wrap: wrap;">
+        ${categories.map((category, index) => `
+          <button class="btn btn-sm btn-secondary" type="button"
+            aria-pressed="${category === this.selectedInvCategory}"
+            onclick="app.filterInventoryByCategoryIndex(${index})">${this.escapeHtml(category)}</button>
+        `).join('')}
+        ${unknownCount ? `<button class="btn btn-sm btn-secondary" type="button"
+          aria-pressed="${this.selectedInvCategory === 'BELIRSIZ'}" onclick="app.filterInventoryByCategory('BELIRSIZ')">Adedi belirtilmemiş (${unknownCount})</button>` : ''}
+      </div>
       <div class="card" style="margin-bottom: 24px; padding: 14px 18px;">
-        <input type="text" class="search-input" style="width: 100%;" value="${this.escapeHtml(this.inventorySearchQuery)}" placeholder="🔍 Malzeme adı veya çekmece ara..." oninput="app.onInventorySearchInput(this.value)">
+        <input type="text" class="search-input" style="width: 100%;" value="${this.escapeHtml(this.inventorySearchQuery)}" id="inventory-search" aria-label="Envanterde ara" placeholder="Malzeme adı, model, not veya konum ara" oninput="app.onInventorySearchInput(this.value)">
       </div>
 
       <!-- ENVANTER KARTLARI GRID -->
@@ -1916,6 +2381,18 @@ class AtolyeProApp {
     `;
   }
 
+  sourceCheckLabel(source) {
+    return source?.uncertain?.length
+      ? ` <span class="stock-badge stock-low" title="Excel hücreleri ${this.escapeHtml(source.uncertain.join(', '))}">Kontrol edin</span>`
+      : '';
+  }
+
+  filterInventoryByCategoryIndex(index) {
+    const categories = ['Tümü', ...new Set(this.data.inventory.map(item => item.category || 'Genel'))];
+    const category = categories[index];
+    if (category) this.filterInventoryByCategory(category);
+  }
+
   setInventoryViewMode(mode) {
     this.inventoryViewMode = mode;
     this.renderInventory();
@@ -1927,23 +2404,33 @@ class AtolyeProApp {
   }
 
   onInventorySearchInput(query) {
+    const active = document.activeElement;
+    const cursor = active?.id === 'inventory-search' ? active.selectionStart : null;
     this.inventorySearchQuery = query;
     this.renderInventory();
+    if (cursor !== null) {
+      const input = document.getElementById('inventory-search');
+      input.focus();
+      input.setSelectionRange(cursor, cursor);
+    }
   }
 
   createInventoryCardHtml(item) {
-    const remaining = item.totalStock - item.usedStock;
+    const remaining = KovanData.remaining(item);
     let stockBadgeClass = 'stock-ok';
-    let stockText = `${remaining} / ${item.totalStock} ${this.escapeHtml(item.unit)}`;
+    let stockText = `${remaining} / ${item.totalStock ?? '—'} ${this.escapeHtml(item.unit)}`;
     let percent = item.totalStock > 0 ? Math.min(100, Math.round((remaining / item.totalStock) * 100)) : 0;
     let barColor = percent <= 0 ? 'var(--accent-rose)' : percent <= 30 ? 'var(--accent-amber)' : 'var(--accent-emerald)';
 
-    if (remaining <= 0) {
+    if (remaining === null) {
+      stockBadgeClass = item.stockNote === 'Yeterli' ? 'stock-ok' : 'stock-low';
+      stockText = this.escapeHtml(item.stockNote || 'Adedi belirtilmemiş');
+    } else if (remaining <= 0) {
       stockBadgeClass = 'stock-empty';
       stockText = `TÜKENDİ (0 ${this.escapeHtml(item.unit)})`;
     } else if (remaining <= 2) {
       stockBadgeClass = 'stock-low';
-      stockText = `AZALDI (${remaining} ${this.escapeHtml(item.unit)})`;
+      stockText = `AZALDI (${remaining ?? '—'} ${this.escapeHtml(item.unit)})`;
     }
 
     return `
@@ -1956,20 +2443,24 @@ class AtolyeProApp {
 
           <h3 style="font-size: 1.1rem; font-weight: 800; color: var(--text-main); margin-bottom: 6px;">${this.escapeHtml(item.name)}</h3>
           
-          <div style="font-size: 0.8rem; color: var(--text-muted); display: flex; align-items: center; gap: 6px; margin-bottom: 12px;">
-            📍 <span>${this.escapeHtml(item.location || 'Atölye Depo')}</span>
+          <div style="font-size: 0.8rem; color: var(--text-muted); margin-bottom: 12px;">
+            ${item.model ? `<div>Model / Kod ${this.escapeHtml(item.model)}</div>` : ''}
+            ${item.location ? `<div>Konum ${this.escapeHtml(item.location)}</div>` : ''}
+            ${item.notes ? `<div>${this.escapeHtml(item.notes)}</div>` : ''}
+            ${item.source ? `<div>${this.escapeHtml(item.source.sheet)} · Satır ${this.escapeHtml(item.source.row)}${this.sourceCheckLabel(item.source)}</div>` : ''}
+            ${item.source?.extraQuantity > 0 ? `<div>${this.escapeHtml(item.source.baseQuantity)} + ${this.escapeHtml(item.source.extraQuantity)} ${this.escapeHtml(item.unit)}</div>` : ''}
           </div>
 
-          <!-- İlerleme Çubuğu (Stok Doluluk) -->
+          ${remaining === null ? '' : `
           <div style="margin-bottom: 10px;">
-            <div style="display: flex; justify-content: space-between; font-size: 0.72rem; color: var(--text-muted); font-weight: 700; margin-bottom: 4px;">
-              <span>Kalan Stok Oranı</span>
+            <div style="display: flex; justify-content: space-between; font-size: 0.72rem; margin-bottom: 4px;">
+              <span>Kalan stok oranı</span>
               <span style="color: ${barColor};">%${percent}</span>
             </div>
             <div class="progress-bar-bg" style="height: 6px;">
               <div class="progress-bar-fill" style="width: ${percent}%; background: ${barColor};"></div>
             </div>
-          </div>
+          </div>`}
         </div>
 
         <div style="display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--border-color); padding-top: 10px;">
@@ -1978,49 +2469,13 @@ class AtolyeProApp {
           </button>
 
           <div class="admin-only" style="display: flex; gap: 6px;">
-            <button class="btn btn-sm btn-secondary" style="flex: 1;" onclick="app.adjustStock('${this.escapeHtml(item.id)}', 1)" title="Stok Artır">+ Stok</button>
-            <button class="btn btn-sm btn-secondary" style="flex: 1;" onclick="app.adjustStock('${this.escapeHtml(item.id)}', -1)" title="Stok Azalt">- Stok</button>
-            <button class="btn btn-sm btn-secondary" onclick="app.openInventoryModal('${this.escapeHtml(item.id)}')">✏️</button>
-            <button class="btn btn-sm btn-danger" onclick="app.deleteInventoryItem('${this.escapeHtml(item.id)}')">🗑️</button>
+            <button class="btn btn-sm btn-secondary" data-inventory-id="${this.escapeHtml(item.id)}"
+              onclick="app.openStockOperation(this.dataset.inventoryId)">Stok işlemi</button>
+            <button class="btn btn-sm btn-secondary" data-inventory-id="${this.escapeHtml(item.id)}" onclick="app.openInventoryModal(this.dataset.inventoryId)">Düzenle</button>
+            <button class="btn btn-sm btn-danger" data-inventory-id="${this.escapeHtml(item.id)}" onclick="app.deleteInventoryItem(this.dataset.inventoryId)">Sil</button>
           </div>
         </div>
       </div>
-    `;
-  }
-
-  createInventoryRowHtml(item) {
-    const remaining = item.totalStock - item.usedStock;
-    let stockBadgeClass = 'stock-ok';
-    let stockText = `${remaining} / ${item.totalStock} ${this.escapeHtml(item.unit)}`;
-
-    if (remaining <= 0) {
-      stockBadgeClass = 'stock-empty';
-      stockText = `TÜKENDİ (0 ${this.escapeHtml(item.unit)})`;
-    } else if (remaining <= 2) {
-      stockBadgeClass = 'stock-low';
-      stockText = `AZALDI (${remaining} ${this.escapeHtml(item.unit)})`;
-    }
-
-    return `
-      <tr>
-        <td>
-          <div style="font-weight: 700; color: var(--text-main);">${this.escapeHtml(item.name)}</div>
-        </td>
-        <td><span class="badge-disc disc-software">${this.escapeHtml(item.category)}</span></td>
-        <td><span class="stock-badge ${stockBadgeClass}">${stockText}</span></td>
-        <td style="color: var(--text-muted); font-size: 0.82rem;">📍 ${this.escapeHtml(item.location || 'Atölye')}</td>
-        <td style="font-size: 0.8rem; color: var(--text-muted);">
-          <button class="btn btn-sm btn-secondary" style="padding: 2px 8px; font-size: 0.75rem;" onclick="app.showInventoryUsageDetails('${this.escapeHtml(item.id)}')" title="Kullanımları Gör">🔍 Proje Kullanımları</button>
-        </td>
-        <td class="admin-only">
-          <div style="display: flex; gap: 4px;">
-            <button class="btn btn-sm btn-secondary" onclick="app.adjustStock('${this.escapeHtml(item.id)}', 1)" title="Stok Artır">+</button>
-            <button class="btn btn-sm btn-secondary" onclick="app.adjustStock('${this.escapeHtml(item.id)}', -1)" title="Stok Azalt">-</button>
-            <button class="btn btn-sm btn-secondary" onclick="app.openInventoryModal('${this.escapeHtml(item.id)}')">Düzenle</button>
-            <button class="btn btn-sm btn-danger" onclick="app.deleteInventoryItem('${this.escapeHtml(item.id)}')">Sil</button>
-          </div>
-        </td>
-      </tr>
     `;
   }
 
@@ -2034,41 +2489,28 @@ class AtolyeProApp {
 
     if (titleEl) titleEl.textContent = `📦 ${item.name} - Detaylar & Kullanım`;
 
-    // Projeler arasında bu malzemenin nerelerde ve kaç tane kullanıldığını bul
-    const projectUsages = [];
-    this.data.projects.forEach(p => {
-      if (p.assignedComponents && p.assignedComponents.length > 0) {
-        const found = p.assignedComponents.find(c => c.name.toLowerCase().trim() === item.name.toLowerCase().trim());
-        if (found) {
-          projectUsages.push({
-            projectTitle: p.title,
-            projectId: p.id,
-            qty: found.qty
-          });
-        }
-      }
-    });
+    const projectUsages = KovanData.inventoryProjectUsage(this.data.projects, this.data.inventory, item.id);
 
-    const remaining = item.totalStock - item.usedStock;
+    const remaining = KovanData.remaining(item);
 
     if (bodyEl) {
       bodyEl.innerHTML = `
         <div style="background: var(--bg-card-inner); padding: 14px; border-radius: var(--radius-md); border: 1px solid var(--border-color); margin-bottom: 16px;">
           <div style="font-weight: 800; font-size: 1.1rem; color: var(--text-main);">${this.escapeHtml(item.name)}</div>
-          <div style="font-size: 0.82rem; color: var(--accent-cyan); font-weight: 700; margin-top: 2px;">📂 Kategori: ${this.escapeHtml(item.category)} | 📍 Konum: ${this.escapeHtml(item.location || 'Atölye')}</div>
+          <div style="font-size: 0.82rem; color: var(--accent-cyan); font-weight: 700; margin-top: 2px;">📂 Kategori: ${this.escapeHtml(item.category)} | 📍 Konum: ${this.escapeHtml(item.location || 'Konum belirtilmedi')}</div>
           
           <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; margin-top: 12px; text-align: center;">
             <div style="background: var(--bg-card); padding: 8px; border-radius: var(--radius-sm); border: 1px solid var(--border-color);">
               <div style="font-size: 0.72rem; color: var(--text-muted); font-weight: 700;">TOPLAM STOK</div>
-              <div style="font-size: 1.1rem; font-weight: 800; color: var(--text-main);">${item.totalStock} ${this.escapeHtml(item.unit)}</div>
+              <div style="font-size: 1.1rem; font-weight: 800; color: var(--text-main);">${item.totalStock ?? '—'} ${this.escapeHtml(item.unit)}</div>
             </div>
             <div style="background: var(--bg-card); padding: 8px; border-radius: var(--radius-sm); border: 1px solid var(--border-color);">
-              <div style="font-size: 0.72rem; color: var(--text-muted); font-weight: 700;">KULLANILAN</div>
-              <div style="font-size: 1.1rem; font-weight: 800; color: var(--accent-amber);">${item.usedStock} ${this.escapeHtml(item.unit)}</div>
+              <div style="font-size: 0.72rem; color: var(--text-muted); font-weight: 700;">KOVAN’DA AYRILAN</div>
+              <div style="font-size: 1.1rem; font-weight: 800; color: var(--accent-amber);">${item.usedStock ?? 0} ${this.escapeHtml(item.unit)}</div>
             </div>
             <div style="background: var(--bg-card); padding: 8px; border-radius: var(--radius-sm); border: 1px solid var(--border-color);">
               <div style="font-size: 0.72rem; color: var(--text-muted); font-weight: 700;">KALAN STOK</div>
-              <div style="font-size: 1.1rem; font-weight: 800; color: var(--accent-emerald);">${remaining} ${this.escapeHtml(item.unit)}</div>
+              <div style="font-size: 1.1rem; font-weight: 800; color: var(--accent-emerald);">${remaining ?? '—'} ${this.escapeHtml(item.unit)}</div>
             </div>
           </div>
         </div>
@@ -2078,9 +2520,9 @@ class AtolyeProApp {
           ${projectUsages.length > 0 ? projectUsages.map(u => `
             <div style="background: var(--bg-card-inner); padding: 10px 14px; border-radius: var(--radius-md); border: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center;">
               <div>
-                <strong style="color: var(--text-main); font-size: 0.9rem;">${this.escapeHtml(u.projectTitle)}</strong>
+                <strong style="color: var(--text-main); font-size: 0.9rem;">${this.escapeHtml(u.project.title)}</strong>
               </div>
-              <span class="stock-badge stock-ok" style="font-size: 0.82rem; font-weight: 800;">${u.qty} Adet Kullanılıyor</span>
+              <span class="stock-badge stock-ok" style="font-size: 0.82rem; font-weight: 800;">${u.qty} ${this.escapeHtml(item.unit)} kullanılıyor</span>
             </div>
           `).join('') : '<div style="font-size:0.85rem; color:var(--text-muted); padding: 10px; background: var(--bg-card-inner); border-radius: var(--radius-md);">Henüz hiçbir projeye tahsis edilmedi.</div>'}
         </div>
@@ -2088,24 +2530,6 @@ class AtolyeProApp {
     }
 
     if (modal) modal.classList.add('active');
-  }
-
-  adjustStock(itemId, delta) {
-    if (!this.checkAdminPermission()) return;
-    const item = this.data.inventory.find(i => i.id === itemId);
-    if (item) {
-      item.totalStock = Math.max(0, item.totalStock + delta);
-      this.saveData();
-      this.render();
-      this.showToast(`Stok güncellendi: ${item.name}`, 'info');
-    }
-  }
-
-  filterInventoryTable(query) {
-    const tbody = document.getElementById('inventory-tbody');
-    const q = query.toLowerCase();
-    const filtered = this.data.inventory.filter(i => i.name.toLowerCase().includes(q) || i.category.toLowerCase().includes(q));
-    tbody.innerHTML = filtered.map(item => this.createInventoryRowHtml(item)).join('');
   }
 
   openInventoryModal(itemId = null) {
@@ -2119,8 +2543,17 @@ class AtolyeProApp {
       titleEl.textContent = 'Malzeme Düzenle';
       document.getElementById('inv-id').value = i.id;
       document.getElementById('inv-name').value = i.name;
-      document.getElementById('inv-category').value = i.category;
-      document.getElementById('inv-totalstock').value = i.totalStock;
+      const category = document.getElementById('inv-category');
+      for (const oldOption of category.querySelectorAll('[data-current]')) oldOption.remove();
+      if (!Array.from(category.options).some(option => option.value === i.category)) {
+        const option = new Option(i.category, i.category);
+        option.dataset.current = 'true';
+        category.add(option);
+      }
+      category.value = i.category;
+      document.getElementById('inv-model').value = i.model ?? '';
+      document.getElementById('inv-notes').value = i.notes ?? '';
+      document.getElementById('inv-totalstock').value = i.totalStock ?? '';
       document.getElementById('inv-usedstock').value = i.usedStock;
       document.getElementById('inv-unit').value = i.unit;
       document.getElementById('inv-location').value = i.location || '';
@@ -2133,10 +2566,19 @@ class AtolyeProApp {
     modal.classList.add('active');
   }
 
-  deleteInventoryItem(id) {
-    if (confirm('Bu malzemeyi listeden silmek istediğinize emin misiniz?')) {
-      this.data.inventory = this.data.inventory.filter(i => i.id !== id);
-      this.saveData();
+  async deleteInventoryItem(id) {
+    if (!this.checkAdminPermission()) return;
+    const data = this.loadData();
+    if (KovanData.inventoryProjectUsage(data.projects, data.inventory, id).length) {
+      this.showToast('Malzemeyi silmeden önce proje tahsislerini kaldırın.', 'warning');
+      return;
+    }
+    const item = data.inventory.find(item => item.id === id);
+    if (item && confirm('Bu malzemeyi listeden silmek istediğinize emin misiniz?')) {
+      KovanData.recordStock(data, item, 'silme', item.totalStock, KovanData.stockBalance(item), { removed: true });
+      data.inventory = data.inventory.filter(i => i.id !== id);
+      if (!await this.saveData(data)) return;
+      this.data = data;
       this.render();
       this.showToast('Malzeme silindi.', 'warning');
     }
@@ -2164,7 +2606,7 @@ class AtolyeProApp {
           </p>
           <div style="display: flex; gap: 12px; justify-content: center; flex-wrap: wrap;">
             <button class="btn btn-primary admin-only" onclick="app.openStudentModal()">+ Yeni Öğrenci Ekle</button>
-            <a href="admin.html" class="btn btn-secondary">💾 Yönetim Paneli & Örnek Veri</a>
+            <a href="admin.html" class="btn btn-secondary">💾 Yönetim Paneli</a>
           </div>
         </div>
       `;
@@ -2267,7 +2709,7 @@ class AtolyeProApp {
     modal.classList.add('active');
   }
 
-  saveStudentFromForm(e) {
+  async saveStudentFromForm(e) {
     if (e) e.preventDefault();
     if (!this.checkAdminPermission()) return;
 
@@ -2300,218 +2742,140 @@ class AtolyeProApp {
       this.showToast('Yeni öğrenci havuza eklendi!', 'success');
     }
 
-    this.saveData();
+    if (!await this.saveData()) return;
     this.closeAllModals();
     this.render();
   }
 
-  deleteStudent(id) {
+  async deleteStudent(id) {
     if (!this.checkAdminPermission()) return;
     if (confirm('Bu öğrenciyi silmek istediğinize emin misiniz?')) {
       this.data.students = this.data.students.filter(s => s.id !== id);
-      this.saveData();
+      if (!await this.saveData()) return;
       this.render();
       this.showToast('Öğrenci kaydı silindi.', 'warning');
     }
   }
 
-  saveInventoryFromForm(e) {
-    if (e) e.preventDefault();
+  async saveInventoryFromForm(event) {
+    event.preventDefault();
     if (!this.checkAdminPermission()) return;
-
-    const id = document.getElementById('inv-id').value;
-    const name = document.getElementById('inv-name').value.trim();
-    const category = document.getElementById('inv-category').value;
-    const unit = document.getElementById('inv-unit').value || 'Adet';
-    const totalStock = parseInt(document.getElementById('inv-totalstock').value) || 0;
-    const usedStock = parseInt(document.getElementById('inv-usedstock').value) || 0;
-    const location = document.getElementById('inv-location').value.trim();
-
-    if (id) {
-      const i = this.data.inventory.find(x => x.id === id);
-      if (i) {
-        i.name = name;
-        i.category = category;
-        i.unit = unit;
-        i.totalStock = totalStock;
-        i.usedStock = usedStock;
-        i.location = location;
-      }
-      this.showToast('Malzeme bilgileri güncellendi.', 'success');
-    } else {
-      const newId = 'inv-' + (Date.now());
-      this.data.inventory.push({
-        id: newId,
-        name,
-        category,
-        unit,
-        totalStock,
-        usedStock,
-        location,
-        assignedProjects: []
-      });
-      this.showToast('Yeni malzeme envantere eklendi!', 'success');
+    const input = id => document.getElementById(id);
+    const id = input('inv-id').value;
+    const name = input('inv-name').value.trim();
+    const totalStock = input('inv-totalstock').value === '' ? null : input('inv-totalstock').valueAsNumber;
+    const usedStock = input('inv-usedstock').value === '' ? 0 : input('inv-usedstock').valueAsNumber;
+    if (!name || !Number.isSafeInteger(usedStock) || usedStock < 0 ||
+        (totalStock !== null && (!Number.isSafeInteger(totalStock) || totalStock < usedStock))) {
+      this.showToast('Malzeme adını ve stok miktarlarını kontrol edin.', 'warning');
+      return;
     }
 
-    this.saveData();
+    const data = this.loadData();
+    const existing = data.inventory.find(item => item.id === id);
+    if (id && !existing) {
+      this.showToast('Bu malzeme başka bir ekranda silindi.', 'warning');
+      return;
+    }
+    const allocated = existing ? KovanData.inventoryProjectUsage(data.projects, data.inventory, id) : [];
+    if (usedStock < allocated.reduce((total, entry) => total + entry.qty, 0)) {
+      this.showToast('Kullanılan miktar, projelere ayrılan miktarın altında olamaz.', 'warning');
+      return;
+    }
+
+    const item = existing ?? { id: 'inv-' + Date.now(), assignedProjects: [] };
+    const before = KovanData.stockBalance(existing);
+    Object.assign(item, {
+      name, totalStock, usedStock,
+      category: input('inv-category').value, unit: input('inv-unit').value || 'Adet',
+      location: input('inv-location').value.trim(), model: input('inv-model').value.trim(), notes: input('inv-notes').value.trim()
+    });
+    if (!existing) {
+      data.inventory.push(item);
+      KovanData.recordStock(data, item, 'yeni', totalStock, before);
+    } else if (totalStock !== before.total || usedStock !== before.allocated) {
+      const change = totalStock === before.total ? Math.abs(usedStock - before.allocated)
+        : totalStock === null ? null : Math.abs(totalStock - (before.total ?? 0));
+      KovanData.recordStock(data, item, 'sayim', change, before, { note: 'Malzeme bilgileri düzenlendi.' });
+    }
+    if (!await this.saveData(data)) return;
+    this.data = data;
     this.closeAllModals();
     this.render();
-  }
-
-  // 10. VERİ VE AYARLAR
-  renderSettings() {
-    const container = document.getElementById('tab-settings');
-
-    container.innerHTML = `
-      <div class="section-header">
-        <div class="section-title">⚙️ Veri Yönetimi & Dışa Aktarım</div>
-      </div>
-
-      <div class="grid-2">
-        <div class="card">
-          <h3 style="font-size: 1.1rem; font-weight: 700; color: var(--text-main); margin-bottom: 8px;">💾 Veri Yedekleme & Aktarım (JSON)</h3>
-          <p style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 16px;">
-            Tüm proje, yarışma, görev ve envanter verilerinizi bilgisayarınıza JSON formatında indirebilir veya daha önce aldığınız yedeği geri yükleyebilirsiniz.
-          </p>
-
-          <div style="display: flex; gap: 12px; flex-wrap: wrap;">
-            <button class="btn btn-primary" onclick="app.exportJSON()">📥 Yedeği İndir (JSON)</button>
-            <label class="btn btn-secondary" style="cursor: pointer;">
-              📤 Yedek Yükle (JSON)
-              <input type="file" accept=".json" onchange="app.importJSON(event)" style="display: none;">
-            </label>
-          </div>
-        </div>
-
-        <div class="card">
-          <h3 style="font-size: 1.1rem; font-weight: 700; color: var(--text-main); margin-bottom: 8px;">🖨️ Rapor Yazdır / PDF Al</h3>
-          <p style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 16px;">
-            Aktif projeleri ve yarışma rapor checklist'ini yazdırılabilir formatta açın veya PDF olarak saklayın.
-          </p>
-
-          <button class="btn btn-cyan" onclick="window.print()">🖨️ Rapor Sayfasını Yazdır / PDF Yap</button>
-        </div>
-
-        <div class="card" style="border-color: rgba(244, 63, 94, 0.3);">
-          <h3 style="font-size: 1.1rem; font-weight: 700; color: var(--accent-rose); margin-bottom: 8px;">⚠️ Varsayılan Verilere Sıfırla</h3>
-          <p style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 16px;">
-            Tüm mevcut verileri siler ve MEB Robot, TEKNOFEST, Robokaratay varsayılan hazır projelerini yeniden yükler.
-          </p>
-
-          <button class="btn btn-danger" onclick="app.resetData()">Varsayılan Hazır Verileri Yükle</button>
-        </div>
-      </div>
-    `;
+    this.showToast('Malzeme kaydedildi.', 'success');
   }
 
   exportJSON() {
-    const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(this.data, null, 2));
-    const dlAnchorElem = document.createElement('a');
-    dlAnchorElem.setAttribute("href", dataStr);
-    dlAnchorElem.setAttribute("download", `atolye_pro_yedek_${new Date().toISOString().slice(0,10)}.json`);
-    document.body.appendChild(dlAnchorElem);
-    dlAnchorElem.click();
-    dlAnchorElem.remove();
-    this.showToast('Yedek JSON dosyası indirildi.', 'success');
+    if (!this.checkAdminPermission()) return;
+    const blob = new Blob([JSON.stringify(this.loadData(), null, 2)], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `kovan-yedek-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
-  importJSON(event) {
-    const file = event.target.files[0];
-    if (!file) return;
-
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      try {
-        const importedData = JSON.parse(e.target.result);
-        if (importedData.projects && importedData.tasks) {
-          this.saveData(importedData);
-          this.render();
-          this.showToast('Yedek başarıyla geri yüklendi!', 'success');
-        } else {
-          alert('Geçersiz yedek dosyası formatı!');
-        }
-      } catch (err) {
-        alert('JSON dosyası okunamadı!');
+  async importJSON(event) {
+    const input = event.target;
+    const file = input.files[0];
+    if (!file || !this.checkAdminPermission()) return;
+    try {
+      const imported = JSON.parse(await file.text());
+      if (!Array.isArray(imported?.projects) || !Array.isArray(imported?.inventory) ||
+          !Array.isArray(imported?.tasks) || !Array.isArray(imported?.competitions) ||
+          !Array.isArray(imported?.students) ||
+          (imported.stockMovements !== undefined && !Array.isArray(imported.stockMovements)) ||
+          [imported.projects, imported.inventory, imported.tasks, imported.competitions, imported.students, imported.stockMovements ?? []]
+            .some(list => list.some(item => !item || typeof item !== 'object' || Array.isArray(item)))) {
+        this.showToast('Dosya geçerli bir Kovan yedeği değil.', 'warning');
+        return;
       }
-    };
-    reader.readAsText(file);
+      if (!this.checkAdminPermission()) return;
+      const restoringCloud = this.cloud && this.cloudSnapshot.initialized;
+      if (restoringCloud && this.cloudRole !== 'owner') return;
+      const prompt = restoringCloud ? 'Bu yedek ortak kayıtların yerini alacak. Stok hareketi geçmişi saklanacak. Geri yüklensin mi?'
+        : this.cloud ? 'Bu yedek ortak Kovan veritabanına ilk kayıt olarak aktarılacak. Devam edilsin mi?'
+          : 'Bu yedek mevcut yerel kayıtların yerini alacak. Geri yüklensin mi?';
+      if (!confirm(prompt)) return;
+      const data = this.cloud ? KovanData.normalize(imported) : KovanData.removeDemo(imported);
+      if (restoringCloud) {
+        const current = this.cloudSnapshot.data;
+        data.stockMovements = [...current.stockMovements];
+        const previous = new Map(current.inventory.map(item => [item.id, item]));
+        const next = new Map(data.inventory.map(item => [item.id, item]));
+        for (const id of new Set([...previous.keys(), ...next.keys()])) {
+          const before = KovanData.stockBalance(previous.get(id));
+          const item = next.get(id);
+          const after = KovanData.stockBalance(item);
+          if (before.total !== after.total || before.allocated !== after.allocated) {
+            KovanData.recordStock(data, item ?? previous.get(id), 'geri_yukleme', null, before, {
+              removed: !item, note: 'JSON yedeğinden geri yükleme'
+            });
+          }
+        }
+      }
+      this.cloudImporting = Boolean(this.cloud);
+      if (!await this.saveData(data)) return;
+      this.data = data;
+      this.render();
+      this.showToast(this.cloud && !restoringCloud ? 'Kayıtlar Kovan veritabanına aktarıldı.' : 'Yedek geri yüklendi.', 'success');
+    } catch {
+      this.showToast('Yedek dosyası okunamadı.', 'warning');
+    } finally {
+      this.cloudImporting = false;
+      input.value = '';
+    }
   }
 
   // 11. FORM SUBMITS & MODAL DİNLERİ
   setupFormSubmissions() {
-    // Proje Formu
-    document.getElementById('form-project').addEventListener('submit', (e) => {
-      e.preventDefault();
-      const id = document.getElementById('proj-id').value;
-      const title = document.getElementById('proj-title').value;
-      const level = document.getElementById('proj-level').value;
-      const compId = document.getElementById('proj-competition').value;
-      const cat = document.getElementById('proj-category').value;
-      const projType = document.getElementById('proj-type') ? document.getElementById('proj-type').value : 'standard_robot';
-      const status = document.getElementById('proj-status').value;
-      const progress = parseInt(document.getElementById('proj-progress').value) || 0;
-      const desc = document.getElementById('proj-description').value;
-
-      const studentSelect = document.getElementById('proj-students');
-      const selectedStudents = studentSelect ? Array.from(studentSelect.selectedOptions).map(opt => opt.value) : [];
-
-      if (id) {
-        const p = this.data.projects.find(x => x.id === id);
-        if (p) {
-          p.title = title;
-          p.schoolLevel = level;
-          p.competitionId = compId;
-          p.category = cat;
-          p.projectType = projType;
-          p.status = status;
-          p.progress = progress;
-          p.description = desc;
-          p.assignedStudents = selectedStudents;
-        }
-      } else {
-        const newProj = {
-          id: 'proj-' + Date.now(),
-          title,
-          schoolLevel: level,
-          competitionId: compId,
-          category: cat,
-          projectType: projType,
-          status,
-          progress,
-          description: desc,
-          assignedStudents: selectedStudents,
-          assignedComponents: []
-        };
-
-        if (projType === 'mblock_weekly') {
-          newProj.weeklySchedule = Array.from({ length: 12 }, (_, i) => ({
-            week: i + 1,
-            title: `Hafta ${i + 1} Çalışması & Kod Blokları`,
-            done: i < 3,
-            notes: i === 0 ? 'Fikir & kural incelemesi' : '-'
-          }));
-        } else if (projType === 'ai_film') {
-          newProj.aiFilmPipeline = [
-            { step: 1, name: "📝 1. Senaryo & Storyboard", status: "doing", details: "Prompt mühendisliği ile senaryo yazımı" },
-            { step: 2, name: "🎨 2. AI Görsel & Video Üretimi", status: "todo", details: "Midjourney/Runway klip üretimi" },
-            { step: 3, name: "🎙️ 3. AI Seslendirme & Müzik", status: "todo", details: "ElevenLabs ve Suno AI müzik" },
-            { step: 4, name: "✂️ 4. Kurgu, Montaj & Altyazı", status: "todo", details: "CapCut/Premiere ile birleştirme" },
-            { step: 5, name: "🎬 5. Final Render & Telif Kontrolü", status: "todo", details: "4K Master Render & Şartname" }
-          ];
-        }
-
-        this.data.projects.push(newProj);
-      }
-
-      this.saveData();
-      this.closeAllModals();
-      this.render();
-      this.showToast('Proje kaydedildi.', 'success');
-    });
-
     // Görev Formu
-    document.getElementById('form-task').addEventListener('submit', (e) => {
+    document.getElementById('form-task').addEventListener('submit', async (e) => {
       e.preventDefault();
+      if (!this.checkAdminPermission()) return;
       const id = document.getElementById('task-id').value;
       const title = document.getElementById('task-title').value;
       const projId = document.getElementById('task-project').value;
@@ -2545,171 +2909,14 @@ class AtolyeProApp {
         });
       }
 
-      this.saveData();
+      if (!await this.saveData()) return;
       this.closeAllModals();
       this.render();
       this.showToast('Görev kaydedildi.', 'success');
     });
-
-    // Yarışma Formu
-    document.getElementById('form-competition').addEventListener('submit', (e) => {
-      e.preventDefault();
-      const id = document.getElementById('comp-id').value;
-      const title = document.getElementById('comp-title').value;
-      const organizer = document.getElementById('comp-organizer').value;
-      const date = document.getElementById('comp-date').value;
-      const reportDate = document.getElementById('comp-reportdate').value;
-      const location = document.getElementById('comp-location').value;
-
-      if (id) {
-        const c = this.data.competitions.find(x => x.id === id);
-        if (c) {
-          c.title = title;
-          c.organizer = organizer;
-          c.date = date;
-          c.reportDeadline = reportDate;
-          c.location = location;
-        }
-      } else {
-        this.data.competitions.push({
-          id: 'comp-' + Date.now(),
-          title,
-          organizer,
-          date,
-          reportDeadline: reportDate,
-          location,
-          checklist: [
-            { id: 'c1', text: 'Ön Tasarım Raporu (ÖTR)', done: false },
-            { id: 'c2', text: 'Saha Test Videosu', done: false }
-          ]
-        });
-      }
-
-      this.saveData();
-      this.closeAllModals();
-      this.render();
-      this.showToast('Yarışma kaydedildi.', 'success');
-    });
-
-    // Malzeme Formu
-    document.getElementById('form-inventory').addEventListener('submit', (e) => {
-      e.preventDefault();
-      const id = document.getElementById('inv-id').value;
-      const name = document.getElementById('inv-name').value;
-      const cat = document.getElementById('inv-category').value;
-      const total = parseInt(document.getElementById('inv-totalstock').value) || 0;
-      const used = parseInt(document.getElementById('inv-usedstock').value) || 0;
-      const unit = document.getElementById('inv-unit').value;
-      const loc = document.getElementById('inv-location').value;
-
-      if (id) {
-        const i = this.data.inventory.find(x => x.id === id);
-        if (i) {
-          i.name = name;
-          i.category = cat;
-          i.totalStock = total;
-          i.usedStock = used;
-          i.unit = unit;
-          i.location = loc;
-        }
-      } else {
-        this.data.inventory.push({
-          id: 'inv-' + Date.now(),
-          name,
-          category: cat,
-          totalStock: total,
-          usedStock: used,
-          unit,
-          location: loc,
-          assignedProjects: []
-        });
-      }
-
-      this.saveData();
-      this.closeAllModals();
-      this.render();
-      this.showToast('Malzeme kaydedildi.', 'success');
-    });
-
-    // Öğrenci Formu
-    document.getElementById('form-student').addEventListener('submit', (e) => {
-      e.preventDefault();
-      const id = document.getElementById('stud-id').value;
-      const fullName = document.getElementById('stud-fullname').value;
-      const level = document.getElementById('stud-level').value;
-      const grade = document.getElementById('stud-grade').value;
-      const role = document.getElementById('stud-role').value;
-      const skillsStr = document.getElementById('stud-skills').value;
-      const skills = skillsStr ? skillsStr.split(',').map(s => s.trim()) : [];
-
-      if (id) {
-        const s = this.data.students.find(x => x.id === id);
-        if (s) {
-          s.fullName = fullName;
-          s.schoolLevel = level;
-          s.grade = grade;
-          s.role = role;
-          s.skills = skills;
-        }
-      } else {
-        this.data.students.push({
-          id: 'stud-' + Date.now(),
-          fullName,
-          schoolLevel: level,
-          grade,
-          role,
-          skills,
-          projectsCount: 0
-        });
-      }
-
-      this.saveData();
-      this.closeAllModals();
-      this.render();
-      this.showToast('Öğrenci kaydedildi.', 'success');
-    });
   }
 
   // 12. GELİŞMİŞ MODÜLLER: BOM, KÜNYE, TAKVİM, AKILLI EŞLEŞTİRME & KRONOMETRE
-
-  // A) BOM MALZEME REÇETESİ HESAPLAMA VE STOKTAN DÜŞÜM
-  calculateProjectBOMTotal(project) {
-    if (!project || !project.assignedComponents) return 0;
-    let totalCost = 0;
-    project.assignedComponents.forEach(comp => {
-      const invMatch = this.data.inventory.find(i => 
-        i.name.toLowerCase().includes(comp.name.toLowerCase()) || 
-        comp.name.toLowerCase().includes(i.name.toLowerCase())
-      );
-      const unitPrice = invMatch && invMatch.unitCost ? invMatch.unitCost : 150;
-      totalCost += (comp.qty || 1) * unitPrice;
-    });
-    return totalCost;
-  }
-
-  deductProjectBOMFromStock(projectId) {
-    const p = this.data.projects.find(x => x.id === projectId);
-    if (!p || !p.assignedComponents || p.assignedComponents.length === 0) {
-      this.showToast('Bu projede tanımlı parça reçetesi yok.', 'warning');
-      return;
-    }
-
-    let count = 0;
-    p.assignedComponents.forEach(comp => {
-      const invMatch = this.data.inventory.find(i => 
-        i.name.toLowerCase().includes(comp.name.toLowerCase()) || 
-        comp.name.toLowerCase().includes(i.name.toLowerCase())
-      );
-      if (invMatch) {
-        invMatch.usedStock = Math.min(invMatch.totalStock, invMatch.usedStock + (comp.qty || 1));
-        count++;
-      }
-    });
-
-    this.saveData();
-    this.render();
-    this.showToast(`📦 ${p.title} için ${count} parça stoktan düşüldü!`, 'success');
-  }
 
   // B) AKILLI ÖĞRENCİ & GÖREV EŞLEŞTİRME (SKILL MATCHING)
   getRecommendedStudentsForDiscipline(discipline) {
@@ -2723,103 +2930,10 @@ class AtolyeProApp {
     const keywords = disciplineKeywords[discipline] || [];
     return this.data.students.filter(student => {
       if (!student.skills) return false;
-      return student.skills.some(skill => 
+      return student.skills.some(skill =>
         keywords.some(kw => skill.toLowerCase().includes(kw.toLowerCase()) || kw.toLowerCase().includes(skill.toLowerCase()))
       );
     });
-  }
-
-  // C) RESMİ A4 PROJE KÜNYESİ YAZDIRMA / PDF ÇIKTISI
-  printProjectCard(projectId) {
-    const p = this.data.projects.find(x => x.id === projectId);
-    if (!p) return;
-
-    const comp = this.data.competitions.find(c => c.id === p.competitionId);
-    const tasks = this.data.tasks.filter(t => t.projectId === p.id);
-    const students = this.data.students.filter(s => p.assignedStudents && p.assignedStudents.includes(s.id));
-    const totalCost = this.calculateProjectBOMTotal(p);
-
-    const container = document.getElementById('printable-project-card');
-    if (!container) return;
-
-    container.innerHTML = `
-      <div class="a4-print-card">
-        <div class="a4-header">
-          <div>
-            <h1 style="font-size: 1.8rem; margin: 0; color: #000;">🤖 ${p.title}</h1>
-            <div style="font-size: 1rem; color: #555; font-weight: 600;">AtölyePro Resmi Proje & Robot Künye Kartı</div>
-          </div>
-          <div style="text-align: right;">
-            <div style="font-size: 1rem; font-weight: 800; color: #000;">${p.schoolLevel}</div>
-            <div style="font-size: 0.85rem; color: #666;">Tarih: ${new Date().toLocaleDateString('tr-TR')}</div>
-          </div>
-        </div>
-
-        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; background: #f5f5f5; padding: 12px; border-radius: 6px;">
-          <div>
-            <strong>Hedef Yarışma:</strong> ${comp ? comp.title : 'Genel Proje'}<br>
-            <strong>Yarışma Kategorisi:</strong> ${p.category || '-'}<br>
-            <strong>Proje Durumu:</strong> ${p.status.toUpperCase()} (%${p.progress} İlerleme)
-          </div>
-          <div>
-            <strong>Takım Öğrencileri:</strong> ${students.map(s => s.fullName).join(', ') || 'Belirtilmedi'}<br>
-            <strong>Tahmini BOM Maliyeti:</strong> ₺${totalCost.toLocaleString('tr-TR')}
-          </div>
-        </div>
-
-        <div style="margin-bottom: 16px;">
-          <strong>Proje Açıklaması & Mimari Yaklaşım:</strong>
-          <p style="margin-top: 4px; background: #fafafa; padding: 10px; border-left: 4px solid #2563eb; font-size: 0.9rem;">${p.description || 'Detay açıklama girilmemiş.'}</p>
-        </div>
-
-        <h3 style="font-size: 1.1rem; border-bottom: 2px solid #000; padding-bottom: 4px; margin-top: 16px;">📦 Malzeme Reçetesi (BOM)</h3>
-        <table class="a4-table">
-          <thead>
-            <tr>
-              <th>Parça Adı</th>
-              <th>Miktar</th>
-              <th>Tahmini Birim Fiyat</th>
-              <th>Toplam Tutar</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${(p.assignedComponents && p.assignedComponents.length > 0) ? p.assignedComponents.map(c => {
-              const invMatch = this.data.inventory.find(i => i.name.toLowerCase().includes(c.name.toLowerCase()));
-              const price = invMatch && invMatch.unitCost ? invMatch.unitCost : 150;
-              return `<tr><td>${c.name}</td><td>${c.qty} Adet</td><td>₺${price}</td><td>₺${price * c.qty}</td></tr>`;
-            }).join('') : '<tr><td colspan="4">Parça reçetesi eklenmemiş.</td></tr>'}
-          </tbody>
-        </table>
-
-        <h3 style="font-size: 1.1rem; border-bottom: 2px solid #000; padding-bottom: 4px; margin-top: 20px;">📋 Görev & Algoritma Takip Listesi (${tasks.length} Görev)</h3>
-        <table class="a4-table">
-          <thead>
-            <tr>
-              <th>Görev Başlığı</th>
-              <th>Disiplin</th>
-              <th>Sorumlu</th>
-              <th>Durum</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${tasks.length > 0 ? tasks.map(t => `
-              <tr>
-                <td>${t.title}</td>
-                <td>${t.discipline}</td>
-                <td>${t.assignedTo || '-'}</td>
-                <td>${t.status.toUpperCase()}</td>
-              </tr>
-            `).join('') : '<tr><td colspan="4">Görev eklenmemiş.</td></tr>'}
-          </tbody>
-        </table>
-
-        <div style="margin-top: 30px; text-align: right; font-size: 0.85rem; font-style: italic; border-top: 1px solid #ccc; padding-top: 8px;">
-          AtölyePro Robotik & Bilişim Takım Otomasyonu Tarafından Oluşturulmuştur.
-        </div>
-      </div>
-    `;
-
-    window.print();
   }
 
   // D) YARIŞMA TAKVİMİ (.ICS) İNDİRME
@@ -2902,7 +3016,8 @@ class AtolyeProApp {
     this.showToast(`🏁 Tur Kaydedildi: ${formatted}`, 'success');
   }
 
-  saveTestRun() {
+  async saveTestRun() {
+    if (!this.checkAdminPermission()) return;
     const projId = document.getElementById('test-project').value;
     const name = document.getElementById('test-name').value;
     const notes = document.getElementById('test-notes').value;
@@ -2933,42 +3048,26 @@ class AtolyeProApp {
       status: status || 'Başarılı'
     });
 
-    this.saveData();
+    if (!await this.saveData()) return;
     this.resetStopwatch();
     this.showToast('🏆 Saha Test Kaydı Saklandı!', 'success');
   }
 
-  deleteTestRun(id) {
+  async deleteTestRun(id) {
     if (!this.checkAdminPermission()) return;
     if (confirm('Bu saha testi kaydını silmek istediğinize emin misiniz?')) {
       this.data.testRuns = (this.data.testRuns || []).filter(r => r.id !== id);
-      this.saveData();
+      if (!await this.saveData()) return;
       this.render();
       this.showToast('Test kaydı silindi.', 'warning');
     }
-  }
-
-  renderStopwatchTab() {
-    this.renderTests();
   }
 
   renderTroubleshooterTab() {
     const container = document.getElementById('tab-troubleshooter');
     if (!container) return;
 
-    if (!this.data.troubleshootList) {
-      this.data.troubleshootList = [
-        { id: 'tr-1', title: 'Robot Çizgiden Aniden Çıkıyor veya Sallanıyor', category: '💻 PID & Yazılım', severity: 'Kritik', solution: 'PID Kp katsayısını %20 düşürün. Kd (Türev) katsayısını 0.2 artırarak frenleme sönümlemesini güçlendirin. Sensör yüksekliğinin pistten 3-5mm arasında olduğunu doğrulayın.' },
-        { id: 'tr-2', title: 'Motorlar Güç Kesiyor / Arduino Reset Atıyor', category: '⚡ Elektronik & Güç', severity: 'Kritik', solution: 'LiPo batarya voltajını multimetre ile ölçün. 2S LiPo için 7.4V altı voltaj çökmesine neden olur. Motor sürücüsüne diyot ve 100uF kondansatör ekleyin.' },
-        { id: 'tr-3', title: 'QTR Sensör Okumaları Yanlış / Eşik Sıfırlanıyor', category: '📡 Sensörler', severity: 'Orta', solution: 'QTR sensör kalibrasyonunu robotu beyaz ve siyah zemin üzerinde manuel sağa-sola gezdirerek tekrarlayın. Ortam ışığı değiştiyse dahili eşik değerlerini güncelleyin.' },
-        { id: 'tr-4', title: 'Robot Düz Çizgide Sağa/Sola Çekiyor', category: '⚙️ Mekanik & Şasi', severity: 'Orta', solution: 'Sol ve sağ motor tekerlek çaplarını dijital kumpas ile ölçün. Ağırlık merkezinin şasi ortasında olduğunu ve silikon tekerleklerin temiz olduğunu kontrol edin.' },
-        { id: 'tr-5', title: 'HC-05 Bluetooth / Telemetri Bağlantısı Kopuyor', category: '📶 Haberleşme', severity: 'Düşük', solution: 'Bluetooth baud rate oranının (9600 / 38400 / 115200) kod ile aynı olduğunu kontrol edin. TX/RX pinlerinin çapraz (TX->RX, RX->TX) bağlı olduğunu teyit edin.' },
-        { id: 'tr-6', title: 'LiPo Batarya Hücre Voltaj Dengesizliği (Cell Imbalance)', category: '⚡ Elektronik & Güç', severity: 'Kritik', solution: 'LiPo bataryayı asla normal şarj etmeyin, daima "LiPo Balance Charge" modunu kullanın. Hücre voltajı 3.3V altına düşmüşse kullanımı derhal durdurun.' }
-      ];
-      this.saveData();
-    }
-
-    const items = this.data.troubleshootList;
+    const items = this.data.troubleshootList ?? [];
     this.troubleSearchQuery = this.troubleSearchQuery || '';
 
     const filteredItems = items.filter(i => {
@@ -3163,7 +3262,7 @@ class AtolyeProApp {
     if (modal) modal.classList.add('active');
   }
 
-  saveTroubleItemFromForm(e) {
+  async saveTroubleItemFromForm(e) {
     if (e) e.preventDefault();
     if (!this.checkAdminPermission()) return;
 
@@ -3200,16 +3299,16 @@ class AtolyeProApp {
       this.showToast('Yeni arıza ve çözüm rehbere eklendi!', 'success');
     }
 
-    this.saveData();
+    if (!await this.saveData()) return;
     this.closeAllModals();
     this.renderTroubleshooterTab();
   }
 
-  deleteTroubleItem(id) {
+  async deleteTroubleItem(id) {
     if (!this.checkAdminPermission()) return;
     if (confirm('Bu arıza rehberi kaydını silmek istediğinize emin misiniz?')) {
       this.data.troubleshootList = (this.data.troubleshootList || []).filter(i => i.id !== id);
-      this.saveData();
+      if (!await this.saveData()) return;
       this.renderTroubleshooterTab();
       this.showToast('Arıza kaydı silindi.', 'warning');
     }
@@ -3546,7 +3645,8 @@ class AtolyeProApp {
     if (modal) modal.classList.add('active');
   }
 
-  toggleWeekStatus(projectId, weekNum) {
+  async toggleWeekStatus(projectId, weekNum) {
+    if (!this.checkAdminPermission()) return;
     const p = this.data.projects.find(x => x.id === projectId);
     if (p && p.weeklySchedule) {
       const item = p.weeklySchedule.find(w => w.week === weekNum);
@@ -3554,7 +3654,7 @@ class AtolyeProApp {
         item.done = !item.done;
         const completedWeeks = p.weeklySchedule.filter(w => w.done).length;
         p.progress = Math.round(completedWeeks / 12 * 100);
-        this.saveData();
+        if (!await this.saveData()) return;
         this.openWeeklyTrackerModal(projectId);
         this.render();
         this.showToast(`${weekNum}. Hafta durumu güncellendi!`, 'success');
@@ -3619,7 +3719,8 @@ class AtolyeProApp {
     if (modal) modal.classList.add('active');
   }
 
-  updatePipelineStepStatus(projectId, stepNum, newStatus) {
+  async updatePipelineStepStatus(projectId, stepNum, newStatus) {
+    if (!this.checkAdminPermission()) return;
     const p = this.data.projects.find(x => x.id === projectId);
     if (p && p.aiFilmPipeline) {
       const step = p.aiFilmPipeline.find(s => s.step === stepNum);
@@ -3627,7 +3728,7 @@ class AtolyeProApp {
         step.status = newStatus;
         const completedSteps = p.aiFilmPipeline.filter(s => s.status === 'done').length;
         p.progress = completedSteps * 20;
-        this.saveData();
+        if (!await this.saveData()) return;
         this.openAIFilmPipelineModal(projectId);
         this.render();
         this.showToast(`Film aşama durumu güncellendi: ${newStatus.toUpperCase()}`, 'info');
@@ -3647,19 +3748,21 @@ class AtolyeProApp {
     this.renderProjectDetailView();
   }
 
-  saveProjectCodeNotes(projectId) {
+  async saveProjectCodeNotes(projectId) {
+    if (!this.checkAdminPermission()) return;
     const p = this.data.projects.find(x => x.id === projectId);
     if (!p) return;
 
     const textarea = document.getElementById('project-code-textarea');
     if (textarea) {
       p.codeNotes = textarea.value;
-      this.saveData();
+      if (!await this.saveData()) return;
       this.showToast('💻 Kod & Prompt Notları Saklandı!', 'success');
     }
   }
 
-  addProjectBOMItem(projectId) {
+  async addProjectBOMItem(projectId) {
+    if (!this.checkAdminPermission()) return;
     const p = this.data.projects.find(x => x.id === projectId);
     if (!p) return;
 
@@ -3676,10 +3779,10 @@ class AtolyeProApp {
     p.assignedComponents.push({
       name: nameEl.value,
       qty: parseInt(qtyEl ? qtyEl.value : 1) || 1,
-      unitCost: parseFloat(priceEl ? priceEl.value : 150) || 150
+      unitCost: priceEl?.value ? Number(priceEl.value) : null
     });
 
-    this.saveData();
+    if (!await this.saveData()) return;
     this.renderProjectDetailView();
     this.showToast(`🔧 ${nameEl.value} reçeteye eklendi!`, 'success');
   }
@@ -3708,16 +3811,15 @@ class AtolyeProApp {
   // 11. ORTA PANEL ÇALIŞMA SAYFALARI VE HAFTALIK SÜREÇ İŞLEYİCİLERİ
   openProjectDetailView(projectId) {
     this.currentProjectWorkspaceId = projectId;
-    this.workspaceActiveTab = 'overview';
+    this.workspaceActiveTab = this.data.projects.find(project => project.id === projectId)?.source?.sheet === 'Kullanımda' ? 'bom' : 'overview';
     this.switchTab('project-detail');
   }
 
   switchWorkspaceSubTab(tabName) {
     this.workspaceActiveTab = tabName;
-    const project = this.data.projects.find(p => p.id === (this.currentProjectWorkspaceId || 'proj-1')) || this.data.projects[0];
+    const project = this.data.projects.find(p => p.id === this.currentProjectWorkspaceId);
     if (!project) return;
 
-    const comp = this.data.competitions.find(c => c.id === project.competitionId);
     const tasks = this.data.tasks.filter(t => t.projectId === project.id);
     const completedTasks = tasks.filter(t => t.status === 'done').length;
     const students = this.data.students.filter(s => project.assignedStudents && project.assignedStudents.includes(s.id));
@@ -3725,7 +3827,7 @@ class AtolyeProApp {
     const devlog = project.devlog || [];
     const weeklySteps = project.weeklySteps || [];
     const codeSnippet = project.codeSnippet || '// Kod bloğu henüz eklenmedi.';
-    const codeLanguage = project.codeLanguage || 'C++ / Arduino IDE';
+    const codeLanguage = project.codeLanguage || '';
     const codeLink = project.codeLink || '';
 
     // Active subnav-tab button styling
@@ -3736,7 +3838,7 @@ class AtolyeProApp {
     // Update inner content container
     const contentBox = document.getElementById('workspace-tab-content');
     if (contentBox) {
-      contentBox.innerHTML = this.renderWorkspaceSubTabContent(project, comp, tasks, completedTasks, students, bom, devlog, weeklySteps, codeSnippet, codeLanguage, codeLink);
+      contentBox.innerHTML = this.renderWorkspaceSubTabContent(project, tasks, completedTasks, students, bom, devlog, weeklySteps, codeSnippet, codeLanguage, codeLink);
     } else {
       this.renderProjectDetailView();
     }
@@ -3746,13 +3848,13 @@ class AtolyeProApp {
     const container = document.getElementById('tab-project-detail');
     if (!container) return;
 
-    const project = this.data.projects.find(p => p.id === (this.currentProjectWorkspaceId || 'proj-1')) || this.data.projects[0];
+    const project = this.data.projects.find(p => p.id === this.currentProjectWorkspaceId);
     if (!project) {
       container.innerHTML = `<div class="card" style="padding: 30px; text-align: center;">Proje bulunamadı. <button class="btn btn-primary" onclick="app.switchTab('projects')">← Projelere Dön</button></div>`;
       return;
     }
 
-    const comp = this.data.competitions.find(c => c.id === project.competitionId);
+    const events = KovanData.projectEvents(project, this.data.competitions);
     const tasks = this.data.tasks.filter(t => t.projectId === project.id);
     const completedTasks = tasks.filter(t => t.status === 'done').length;
     const students = this.data.students.filter(s => project.assignedStudents && project.assignedStudents.includes(s.id));
@@ -3760,7 +3862,7 @@ class AtolyeProApp {
     const devlog = project.devlog || [];
     const weeklySteps = project.weeklySteps || [];
     const codeSnippet = project.codeSnippet || '// Kod bloğu henüz eklenmedi.';
-    const codeLanguage = project.codeLanguage || 'C++ / Arduino IDE';
+    const codeLanguage = project.codeLanguage || '';
     const codeLink = project.codeLink || '';
 
     if (!this.workspaceActiveTab) this.workspaceActiveTab = 'overview';
@@ -3769,8 +3871,9 @@ class AtolyeProApp {
       <div class="workspace-top-bar" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; flex-wrap: wrap; gap: 12px;">
         <button class="btn btn-secondary" onclick="app.switchTab('projects')">← Tüm Projelere Dön</button>
         <div style="display: flex; gap: 8px;">
-          <button class="btn btn-primary admin-only" onclick="app.openProjectModal('${project.id}')">✏️ Projeyi Düzenle</button>
-          <button class="btn btn-secondary" onclick="window.print()">🖨️ Rapor Yazdır</button>
+          <button class="btn btn-primary admin-only" data-project-id="${this.escapeHtml(project.id)}" onclick="app.openProjectModal(this.dataset.projectId)">✏️ Projeyi Düzenle</button>
+          <button class="btn btn-secondary admin-only" data-project-id="${this.escapeHtml(project.id)}"
+            onclick="app.openDataReports('project', this.dataset.projectId)">Veri ve Raporlar</button>
         </div>
       </div>
 
@@ -3779,17 +3882,19 @@ class AtolyeProApp {
         <div class="workspace-hero-content" style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 16px;">
           <div class="workspace-hero-title-box">
             <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 6px; flex-wrap: wrap;">
-              <span class="badge-status status-${project.status}">
-                ${project.status === 'idea' ? '💡 Fikir' : project.status === 'design' ? '✏️ Tasarım' : project.status === 'building' ? '🛠️ Montaj' : project.status === 'coding' ? '💻 Kodlama' : project.status === 'testing' ? '🔍 Test' : '🏆 Hazır!'}
+              <span class="badge-status status-${this.escapeHtml(project.status)}">
+                ${project.status === 'idea' ? '💡 Fikir' : project.status === 'design' ? '✏️ Tasarım' : project.status === 'building' ? '🛠️ Montaj' : project.status === 'coding' ? '💻 Kodlama' : project.status === 'testing' ? '🔍 Test' : project.status === 'ready' ? '🏆 Hazır!' : 'Durum belirtilmedi'}
               </span>
-              <span style="font-size: 0.85rem; color: var(--accent-cyan); font-weight: 700;">🏆 ${comp ? comp.title : 'Genel Kategori'}</span>
             </div>
-            <h1 class="workspace-hero-title" style="font-size: 1.7rem; font-weight: 800; color: var(--text-main); margin-bottom: 6px;">${project.title}</h1>
-            <p style="color: var(--text-muted); font-size: 0.9rem; margin: 0;">${project.description || 'Proje açıklaması ve teknik detaylar.'}</p>
+            <h1 class="workspace-hero-title" style="font-size: 1.7rem; font-weight: 800; color: var(--text-main); margin-bottom: 6px;">${this.escapeHtml(project.title)}</h1>
+            ${events.length ? `<ul class="project-event-tags" aria-label="Yarışma ve sergiler">
+              ${events.map(item => `<li>${this.escapeHtml(item.title)}</li>`).join('')}
+            </ul>` : ''}
+            ${project.description ? `<p style="color: var(--text-muted); font-size: 0.9rem; margin: 8px 0 0;">${this.escapeHtml(project.description)}</p>` : ''}
           </div>
 
           <div class="workspace-hero-progress-box" style="text-align: right; background: var(--bg-card); padding: 12px 18px; border-radius: var(--radius-md); border: 1px solid var(--border-color);">
-            <div style="font-size: 1.4rem; font-weight: 800; color: var(--accent-cyan);">%${project.progress}</div>
+            <div style="font-size: 1.4rem; font-weight: 800; color: var(--accent-cyan);">${Number.isFinite(project.progress) ? "%" + project.progress : "—"}</div>
             <div style="font-size: 0.78rem; color: var(--text-muted); font-weight: 700;">İlerleme Tamamlandı</div>
           </div>
         </div>
@@ -3829,12 +3934,12 @@ class AtolyeProApp {
 
       <!-- SUB-TAB CONTENT PANEL -->
       <div id="workspace-tab-content">
-        ${this.renderWorkspaceSubTabContent(project, comp, tasks, completedTasks, students, bom, devlog, weeklySteps, codeSnippet, codeLanguage, codeLink)}
+        ${this.renderWorkspaceSubTabContent(project, tasks, completedTasks, students, bom, devlog, weeklySteps, codeSnippet, codeLanguage, codeLink)}
       </div>
     `;
   }
 
-  renderWorkspaceSubTabContent(project, comp, tasks, completedTasks, students, bom, devlog, weeklySteps, codeSnippet, codeLanguage, codeLink) {
+  renderWorkspaceSubTabContent(project, tasks, completedTasks, students, bom, devlog, weeklySteps, codeSnippet, codeLanguage, codeLink) {
     const tab = this.workspaceActiveTab;
 
     if (tab === 'code') {
@@ -3843,39 +3948,11 @@ class AtolyeProApp {
           <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; flex-wrap: wrap; gap: 10px;">
             <div>
               <h3 style="font-size: 1.15rem; font-weight: 800; color: var(--text-main); margin-bottom: 4px;">💻 Proje Yazılım & Versiyon Kodları</h3>
-              <span class="badge-status btn-secondary" style="font-weight: 700;">📂 Dil / Ortam: ${codeLanguage}</span>
+              ${codeLanguage ? `<span class="badge-status btn-secondary" style="font-weight: 700;">📂 ${this.escapeHtml(codeLanguage)}</span>` : ''}
             </div>
             <div style="display: flex; gap: 8px;">
               ${codeLink ? `<a href="${codeLink}" target="_blank" class="btn btn-sm btn-secondary">🔗 GitHub / Repo</a>` : ''}
               <button class="btn btn-sm btn-primary admin-only" onclick="app.openEditCodeModal('${project.id}')">✏️ Kodları Düzenle (Yönetici)</button>
-            </div>
-          </div>
-
-          <!-- 3 ADET KOD VERSİYON VE DOSYA SEÇİM AÇILIR KUTULARI -->
-          <div style="background: var(--bg-card-inner); padding: 12px 14px; border-radius: var(--radius-md); border: 1px solid var(--border-color); margin-bottom: 16px; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px;">
-            <div>
-              <label style="font-size: 0.76rem; color: var(--text-muted); font-weight: 700; display: block; margin-bottom: 4px;">📦 Sürüm Versiyonu</label>
-              <select class="form-control" id="code-ver-select" style="font-size: 0.82rem;" onchange="app.changeCodeVariant()">
-                <option value="v1">v1.0 - Temel Sürüm (Arduino C++)</option>
-                <option value="v2" selected>v2.0 - PID Çizgi İzleyen & Sensör Kalibrasyonu</option>
-                <option value="v3">v3.0 - ESP32 Wifi Web & AI Kamera</option>
-              </select>
-            </div>
-            <div>
-              <label style="font-size: 0.76rem; color: var(--text-muted); font-weight: 700; display: block; margin-bottom: 4px;">📄 Kod Modülü / Dosya</label>
-              <select class="form-control" id="code-file-select" style="font-size: 0.82rem;" onchange="app.changeCodeVariant()">
-                <option value="main" selected>main.cpp (Ana Döngü)</option>
-                <option value="motor">motor_driver.h (Motor Sürücü Kütüphanesi)</option>
-                <option value="sensor">sensor_calib.ino (Sensör Test Yazılımı)</option>
-              </select>
-            </div>
-            <div>
-              <label style="font-size: 0.76rem; color: var(--text-muted); font-weight: 700; display: block; margin-bottom: 4px;">🛠️ Çalışma Ortamı</label>
-              <select class="form-control" id="code-env-select" style="font-size: 0.82rem;" onchange="app.changeCodeVariant()">
-                <option value="arduino" selected>Arduino IDE (C/C++)</option>
-                <option value="mblock">mBlock 5 (Python/Blok)</option>
-                <option value="ros">ROS2 / MicroPython</option>
-              </select>
             </div>
           </div>
 
@@ -3945,72 +4022,14 @@ class AtolyeProApp {
     }
 
     if (tab === 'bom') {
-      return `
-        <div class="card">
-          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; flex-wrap: wrap; gap: 10px;">
-            <h3 style="font-size: 1.15rem; font-weight: 800; color: var(--text-main);">🛠️ Proje Malzeme Listesi (BOM)</h3>
-            <button class="btn btn-sm btn-primary admin-only" onclick="app.openAddBOMModal('${project.id}')">+ Envanterden Malzeme Ekle</button>
-          </div>
-
-          <!-- PC TABLO GÖRÜNÜMÜ -->
-          <div class="bom-desktop-table">
-            <table class="data-table" style="width: 100%;">
-              <thead>
-                <tr>
-                  <th>Malzeme Adı</th>
-                  <th>Miktar</th>
-                  <th>Envanter Durumu</th>
-                  <th class="admin-only" style="text-align: right;">İşlem</th>
-                </tr>
-              </thead>
-              <tbody>
-                ${bom.map((item, idx) => {
-                  const invItem = this.data.inventory.find(i => i.name.toLowerCase().trim() === item.name.toLowerCase().trim());
-                  return `
-                    <tr>
-                      <td><strong style="color: var(--text-main);">${this.escapeHtml(item.name)}</strong></td>
-                      <td><span class="badge-status btn-secondary" style="font-weight: 800;">${item.qty} Adet</span></td>
-                      <td>${invItem ? `<button class="btn btn-sm btn-secondary" onclick="app.showInventoryUsageDetails('${invItem.id}')">📍 ${this.escapeHtml(invItem.location || 'Atölye')} (${invItem.totalStock - invItem.usedStock} Kalan)</button>` : '<span style="color: var(--text-muted);">Özel Malzeme</span>'}</td>
-                      <td class="admin-only" style="text-align: right;">
-                        <button class="btn btn-sm btn-danger" onclick="app.deleteBOMItem('${project.id}', ${idx})">🗑️ Kaldır</button>
-                      </td>
-                    </tr>
-                  `;
-                }).join('')}
-                ${bom.length === 0 ? '<tr><td colspan="4" style="text-align: center; color: var(--text-muted);">Henüz eklenmiş malzeme bulunmuyor.</td></tr>' : ''}
-              </tbody>
-            </table>
-          </div>
-
-          <!-- MOBİL KART LİSTESİ GÖRÜNÜMÜ -->
-          <div class="bom-mobile-list" style="display: flex; flex-direction: column; gap: 10px;">
-            ${bom.map((item, idx) => {
-              const invItem = this.data.inventory.find(i => i.name.toLowerCase().trim() === item.name.toLowerCase().trim());
-              return `
-                <div class="bom-mobile-card" style="background: var(--bg-card-inner); border: 1px solid var(--border-color); padding: 12px 14px; border-radius: var(--radius-md);">
-                  <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 8px; gap: 10px;">
-                    <strong style="font-size: 0.95rem; color: var(--text-main); line-height: 1.3;">🛠️ ${this.escapeHtml(item.name)}</strong>
-                    <span class="badge-status btn-secondary" style="font-weight: 800; font-size: 0.78rem; white-space: nowrap;">${item.qty} Adet</span>
-                  </div>
-                  <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 6px; font-size: 0.82rem; gap: 8px; flex-wrap: wrap;">
-                    <div>
-                      ${invItem ? `
-                        <button class="btn btn-sm btn-secondary" style="font-size: 0.75rem; padding: 4px 8px;" onclick="app.showInventoryUsageDetails('${invItem.id}')">
-                          📍 ${this.escapeHtml(invItem.location || 'Atölye')} (${invItem.totalStock - invItem.usedStock} Kalan)
-                        </button>
-                      ` : '<span style="color: var(--text-muted); font-weight: 600;">🏷️ Özel Malzeme</span>'}
-                    </div>
-                    <div class="admin-only">
-                      <button class="btn btn-sm btn-danger" style="font-size: 0.75rem; padding: 4px 8px;" onclick="app.deleteBOMItem('${project.id}', ${idx})">🗑️ Kaldır</button>
-                    </div>
-                  </div>
-                </div>
-              `;
-            }).join('')}
-            ${bom.length === 0 ? '<p style="color: var(--text-muted); text-align: center; margin: 10px 0;">Henüz malzeme eklenmedi.</p>' : ''}
-          </div>
+      return `<div class="card">
+        <div class="section-toolbar">
+          <h3>Proje Malzemeleri</h3>
+          <button type="button" class="btn btn-secondary admin-only" data-project-id="${this.escapeHtml(project.id)}"
+            onclick="app.openCabinet('allocations', this.dataset.projectId)">Malzeme Dolabında yönet</button>
         </div>
-      `;
+        <ul class="material-kit-list">${bom.map(part => `<li>${this.escapeHtml(part.name)} · ${this.escapeHtml(part.qty)} adet${this.sourceCheckLabel(part.source)}</li>`).join('') || '<li>Henüz malzeme kaydı yok.</li>'}</ul>
+      </div>`;
     }
 
     if (tab === 'team') {
@@ -4090,14 +4109,15 @@ class AtolyeProApp {
     document.getElementById('modal-edit-code').classList.add('active');
   }
 
-  saveCodeFromModal(e) {
+  async saveCodeFromModal(e) {
+    if (!this.checkAdminPermission()) return;
     if (e) e.preventDefault();
     const p = this.data.projects.find(x => x.id === this.currentEditProjectId);
     if (!p) return;
     p.codeLanguage = document.getElementById('code-language').value;
     p.codeLink = document.getElementById('code-link').value;
     p.codeSnippet = document.getElementById('code-snippet').value;
-    this.saveData();
+    if (!await this.saveData()) return;
     this.closeAllModals();
     this.renderProjectDetailView();
     this.showToast('Proje kodları güncellendi!', 'success');
@@ -4128,7 +4148,8 @@ class AtolyeProApp {
     document.getElementById('modal-edit-devlog').classList.add('active');
   }
 
-  saveDevLogFromModal(e) {
+  async saveDevLogFromModal(e) {
+    if (!this.checkAdminPermission()) return;
     if (e) e.preventDefault();
     const p = this.data.projects.find(x => x.id === this.currentEditProjectId);
     if (!p) return;
@@ -4146,86 +4167,111 @@ class AtolyeProApp {
       p.devlog.unshift({ date, author, title, notes, text: notes });
     }
 
-    this.saveData();
+    if (!await this.saveData()) return;
     this.closeAllModals();
     this.renderProjectDetailView();
     this.showToast('Gelişim günlüğü güncellendi!', 'success');
   }
 
-  deleteDevLogEntry(projectId, idx) {
+  async deleteDevLogEntry(projectId, idx) {
+    if (!this.checkAdminPermission()) return;
     const p = this.data.projects.find(x => x.id === projectId);
     if (!p || !p.devlog) return;
     p.devlog.splice(idx, 1);
-    this.saveData();
+    if (!await this.saveData()) return;
     this.renderProjectDetailView();
     this.showToast('Günlük kaydı silindi.', 'info');
   }
 
-  openAddBOMModal(projectId) {
+  renderBOMStockLinks(project, part, index) {
+    const items = KovanData.componentInventories(this.data.inventory, part);
+    if (items.length) {
+      return items.map(item => `
+        <button class="btn btn-sm btn-secondary" data-inventory-id="${this.escapeHtml(item.id)}"
+          onclick="app.showInventoryUsageDetails(this.dataset.inventoryId)">
+          ${this.escapeHtml(item.name)}${item.model ? ' · ' + this.escapeHtml(item.model) : ''}
+          (${KovanData.remaining(item) ?? 'Adet belirtilmemiş'}${KovanData.remaining(item) === null ? '' : ' kalan'})
+        </button>
+      `).join(' ');
+    }
+    const stockStatus = part.inventoryIds?.length || part.inventoryId
+      ? 'Envanter kaydı bulunamadı.'
+      : 'Envanter eşleştirmesi bekliyor.';
+    return `
+      <span>${stockStatus}</span>
+      <button type="button" class="btn btn-sm btn-secondary admin-only"
+        data-project-id="${this.escapeHtml(project.id)}"
+        onclick="app.openAddBOMModal(this.dataset.projectId, ${index})">Envantere bağla</button>
+    `;
+  }
+
+  openAddBOMModal(projectId, componentIndex = null) {
+    if (!this.checkAdminPermission()) return;
+    const project = this.data.projects.find(item => item.id === projectId);
+    const part = project?.assignedComponents?.[componentIndex];
+    if (!project || (componentIndex !== null && !part)) return;
     this.currentEditProjectId = projectId;
+    this.editBOMLinkIndex = componentIndex;
+    this.editBOMLinkSignature = part ? JSON.stringify(part) : null;
+
     const select = document.getElementById('bom-select-inventory');
-    select.innerHTML = '<option value="">-- Atölye Envanterinden Malzeme Seçin --</option>';
-    this.data.inventory.forEach(inv => {
-      const rem = inv.totalStock - inv.usedStock;
-      select.innerHTML += `<option value="${inv.id}" data-name="${inv.name}">${inv.name} (Kalan: ${rem} ${inv.unit})</option>`;
-    });
-    document.getElementById('bom-item-name').value = "";
-    document.getElementById('bom-item-qty').value = "1";
+    select.replaceChildren(new Option('Envanter kaydı seçin', ''));
+    for (const item of this.data.inventory) {
+      const remaining = KovanData.remaining(item);
+      const option = new Option(`${item.name}${item.model ? ' · ' + item.model : ''} (${remaining ?? 'Adet belirtilmemiş'})`, item.id);
+      option.disabled = remaining === null ? !part : remaining < (part?.qty ?? 1);
+      select.add(option);
+    }
+    const name = document.getElementById('bom-item-name');
+    name.value = part?.name ?? '';
+    name.readOnly = true;
+    const quantity = document.getElementById('bom-item-qty');
+    quantity.removeAttribute('max');
+    quantity.value = part?.qty ?? 1;
+    quantity.readOnly = !!part;
+    document.getElementById('modal-bom-title').textContent = part ? 'Mevcut malzemeyi envantere bağla' : 'Malzeme Listesine Ekle';
+    document.getElementById('bom-save').textContent = part ? 'Bağla ve kullanımı kaydet' : 'Ekle ve stoktan düş';
     document.getElementById('modal-edit-bom').classList.add('active');
   }
 
-  onBOMInventorySelectChange(sel) {
-    const opt = sel.options[sel.selectedIndex];
-    if (opt && opt.dataset.name) {
-      document.getElementById('bom-item-name').value = opt.dataset.name;
-    }
+  onBOMInventorySelectChange(select) {
+    if (this.editBOMLinkIndex !== null) return;
+    const item = this.data.inventory.find(entry => entry.id === select.value);
+    document.getElementById('bom-item-name').value = item?.name ?? '';
+    const quantity = document.getElementById('bom-item-qty');
+    if (item) quantity.max = KovanData.remaining(item);
+    else quantity.removeAttribute('max');
   }
 
-  saveBOMFromModal(e) {
+  async saveBOMFromModal(e) {
     if (e) e.preventDefault();
-    const p = this.data.projects.find(x => x.id === this.currentEditProjectId);
-    if (!p) return;
-    if (!p.assignedComponents) p.assignedComponents = [];
+    if (!this.checkAdminPermission()) return;
+    const data = this.loadData();
+    const project = data.projects.find(entry => entry.id === this.currentEditProjectId);
+    if (!project) return;
 
-    const select = document.getElementById('bom-select-inventory');
-    const invId = select.value;
+    const inventoryId = document.getElementById('bom-select-inventory').value;
     const name = document.getElementById('bom-item-name').value.trim();
-    const qty = parseInt(document.getElementById('bom-item-qty').value) || 1;
-
-    if (!name) return;
-
-    if (invId) {
-      const invItem = this.data.inventory.find(i => i.id === invId);
-      if (invItem) {
-        invItem.usedStock = (invItem.usedStock || 0) + qty;
-      }
+    const qty = document.getElementById('bom-item-qty').valueAsNumber;
+    const part = project.assignedComponents?.[this.editBOMLinkIndex];
+    const linked = Number.isInteger(this.editBOMLinkIndex);
+    if (linked && JSON.stringify(part) !== this.editBOMLinkSignature) {
+      this.showToast('Projenin malzeme kaydı değişti. İşlemi yeniden açın.', 'warning');
+      return;
+    }
+    const saved = linked
+      ? KovanData.linkRecordedComponent(data.inventory, part, [inventoryId], data, project)
+      : KovanData.addComponent(data.inventory, project, inventoryId, name, qty, data);
+    if (!saved) {
+      this.showToast('Malzeme miktarını ve kalan stoku kontrol edin.', 'warning');
+      return;
     }
 
-    const existing = p.assignedComponents.find(c => c.name.toLowerCase().trim() === name.toLowerCase().trim());
-    if (existing) {
-      existing.qty += qty;
-    } else {
-      p.assignedComponents.push({ name, qty });
-    }
-
-    this.saveData();
+    if (!await this.saveData(data)) return;
+    this.data = data;
     this.closeAllModals();
-    this.renderProjectDetailView();
-    this.showToast('Malzeme eklendi ve stoktan düşüldü!', 'success');
-  }
-
-  deleteBOMItem(projectId, idx) {
-    const p = this.data.projects.find(x => x.id === projectId);
-    if (!p || !p.assignedComponents || !p.assignedComponents[idx]) return;
-    const item = p.assignedComponents[idx];
-    const invItem = this.data.inventory.find(i => i.name.toLowerCase().trim() === item.name.toLowerCase().trim());
-    if (invItem) {
-      invItem.usedStock = Math.max(0, (invItem.usedStock || 0) - item.qty);
-    }
-    p.assignedComponents.splice(idx, 1);
-    this.saveData();
-    this.renderProjectDetailView();
-    this.showToast('Malzeme kaldırıldı ve stok iade edildi.', 'info');
+    this.render();
+    this.showToast(linked ? 'Malzeme envantere bağlandı.' : 'Malzeme eklendi.', 'success');
   }
 
   openAddWeekModal(projectId) {
@@ -4257,7 +4303,8 @@ class AtolyeProApp {
     document.getElementById('modal-edit-week').classList.add('active');
   }
 
-  saveWeekStepFromModal(e) {
+  async saveWeekStepFromModal(e) {
+    if (!this.checkAdminPermission()) return;
     if (e) e.preventDefault();
     const p = this.data.projects.find(x => x.id === this.currentEditProjectId);
     if (!p) return;
@@ -4279,135 +4326,10 @@ class AtolyeProApp {
     const doneCount = p.weeklySteps.filter(s => s.status === 'done').length;
     p.progress = Math.round((doneCount / p.weeklySteps.length) * 100);
 
-    this.saveData();
+    if (!await this.saveData()) return;
     this.closeAllModals();
     this.renderProjectDetailView();
     this.showToast('Haftalık süreç güncellendi!', 'success');
-  }
-
-  // 12. KOD SEÇENEKLERİ DİNAMİK DEĞİŞTİRİCİ
-  changeCodeVariant() {
-    const ver = document.getElementById('code-ver-select')?.value || 'v2';
-    const file = document.getElementById('code-file-select')?.value || 'main';
-    const env = document.getElementById('code-env-select')?.value || 'arduino';
-    const pre = document.getElementById('code-snippet-pre');
-
-    if (!pre) return;
-
-    let snippet = '';
-
-    if (ver === 'v1') {
-      snippet = `// ========================================================\n// Kovan - v1.0 Temel Motor & Çizgi İzleyen Yazılımı\n// Kart: Arduino UNO / Nano (Ortam: ${env.toUpperCase()})\n// Dosya: ${file}\n// ========================================================\n\n#define MOTOR_LEFT_PWM 5\n#define MOTOR_LEFT_DIR 4\n#define MOTOR_RIGHT_PWM 6\n#define MOTOR_RIGHT_DIR 7\n#define SENSOR_CENTER A0\n\nvoid setup() {\n  pinMode(MOTOR_LEFT_PWM, OUTPUT);\n  pinMode(MOTOR_LEFT_DIR, OUTPUT);\n  pinMode(MOTOR_RIGHT_PWM, OUTPUT);\n  pinMode(MOTOR_RIGHT_DIR, OUTPUT);\n  Serial.begin(9600);\n  Serial.println("Kovan v1.0 Baslatildi...");\n}\n\nvoid loop() {\n  int sensorVal = analogRead(SENSOR_CENTER);\n  if (sensorVal > 500) {\n    // Siyah cizgi algilandi - İleri git\n    digitalWrite(MOTOR_LEFT_DIR, HIGH);\n    analogWrite(MOTOR_LEFT_PWM, 180);\n    digitalWrite(MOTOR_RIGHT_DIR, HIGH);\n    analogWrite(MOTOR_RIGHT_PWM, 180);\n  } else {\n    // Sol duzeltme\n    digitalWrite(MOTOR_LEFT_DIR, HIGH);\n    analogWrite(MOTOR_LEFT_PWM, 100);\n    digitalWrite(MOTOR_RIGHT_DIR, HIGH);\n    analogWrite(MOTOR_RIGHT_PWM, 220);\n  }\n}`;
-    } else if (ver === 'v2') {
-      snippet = `// ========================================================\n// Kovan - v2.0 PID Kontrollü Hızlı Çizgi İzleyen\n// Kütüphane: QTRSensors PID & TB6612FNG (Ortam: ${env.toUpperCase()})\n// Dosya: ${file}\n// ========================================================\n\n#include <QTRSensors.h>\n\nfloat Kp = 0.25;\nfloat Ki = 0.0001;\nfloat Kd = 1.8;\n\nint lastError = 0;\nint integral = 0;\nconst int baseSpeed = 200;\nconst int maxSpeed = 255;\n\nvoid applyPID() {\n  int position = qtr.readLineBlack(sensorValues);\n  int error = position - 3500;\n\n  integral += error;\n  int derivative = error - lastError;\n  int motorSpeed = (Kp * error) + (Ki * integral) + (Kd * derivative);\n  lastError = error;\n\n  int leftSpeed = baseSpeed + motorSpeed;\n  int rightSpeed = baseSpeed - motorSpeed;\n\n  setMotorSpeeds(constrain(leftSpeed, 0, maxSpeed), constrain(rightSpeed, 0, maxSpeed));\n}`;
-    } else {
-      snippet = `# ========================================================\n# Kovan - v3.0 ESP32 Cam Wifi & Yapay Zeka Kamera\n# Dil: MicroPython / Python 3.10 (Ortam: ${env.toUpperCase()})\n# Dosya: ${file}\n# ========================================================\n\nimport camera\nimport socket\nimport time\n\ndef start_stream():\n    camera.init(0, format=camera.JPEG)\n    server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)\n    server.bind(('0.0.0.0', 80))\n    server.listen(5)\n    print("Kovan Kamera Yayini Aktif: http://192.168.1.100")\n\n    while True:\n        conn, addr = server.accept()\n        img = camera.capture()\n        conn.sendall(b'--frame\\r\\nContent-Type: image/jpeg\\r\\n\\r\\n' + img + b'\\r\\n')\n        conn.close()\n\nif __name__ == '__main__':\n    start_stream()`;
-    }
-
-    pre.textContent = snippet;
-  }
-
-  // BİLDİRİM SİSTEMİ MANTIGI (NOTIFICATIONS SYSTEM)
-  loadNotifications() {
-    const saved = localStorage.getItem('atolye_pro_notifs_v1');
-    if (saved) {
-      try { return JSON.parse(saved); } catch (e) {}
-    }
-    return [
-      { id: 'notif-1', title: '⚠️ Kritik Stok Uyarısı', text: 'Hızlı Çizgi İzleyen Sensör Kartı stoku kritik seviyede (1 Adet).', isRead: false, type: 'rose', date: '10 dk önce' },
-      { id: 'notif-2', title: '🏆 TEKNOFEST Başvurusu', text: 'İHA ve Elektrikli Araç başvuruları için son 14 gün.', isRead: false, type: 'cyan', date: '1 saat önce' },
-      { id: 'notif-3', title: '✅ Görev Tamamlandı', text: 'Motor sürücü kartı lehimlemesi bitirildi.', isRead: false, type: 'emerald', date: 'Dün' }
-    ];
-  }
-
-  saveNotifications() {
-    localStorage.setItem('atolye_pro_notifs_v1', JSON.stringify(this.notifications));
-    this.renderNotifications();
-  }
-
-  renderNotifications() {
-    if (!this.notifications) this.notifications = this.loadNotifications();
-    const unreadCount = this.notifications.filter(n => !n.isRead).length;
-
-    // Header Zili Üzerindeki Sayısal Rozeti Güncelle
-    const badge = document.getElementById('notif-count-badge');
-    if (badge) {
-      if (unreadCount > 0) {
-        badge.textContent = unreadCount;
-        badge.classList.remove('hidden');
-      } else {
-        badge.classList.add('hidden');
-      }
-    }
-
-    // Popover İçeriğini Dinamik Oluştur
-    const popover = document.getElementById('dropdown-notifications');
-    if (!popover) return;
-
-    popover.innerHTML = `
-      <div style="padding: 12px 14px; border-bottom: 1px solid var(--border-color); font-weight: 800; font-size: 0.88rem; color: var(--text-main); display: flex; justify-content: space-between; align-items: center; background: var(--bg-card-inner);">
-        <div style="display: flex; align-items: center; gap: 6px;">
-          <span>🔔 Sistem Bildirimleri</span>
-          ${unreadCount > 0 ? `<span class="stock-badge stock-low" style="font-size: 0.68rem; padding: 2px 6px;">${unreadCount} Yeni</span>` : '<span class="stock-badge stock-ok" style="font-size: 0.68rem; padding: 2px 6px;">Okundu</span>'}
-        </div>
-        ${unreadCount > 0 ? `
-          <button class="btn btn-sm btn-secondary" onclick="app.markAllNotificationsRead()" style="font-size: 0.72rem; padding: 3px 8px;">✓ Tümünü Okundu Yap</button>
-        ` : `
-          <button class="btn btn-sm btn-secondary" onclick="app.clearAllNotifications()" style="font-size: 0.72rem; padding: 3px 8px; color: var(--text-muted);">🗑️ Temizle</button>
-        `}
-      </div>
-
-      <div style="max-height: 280px; overflow-y: auto;">
-        ${this.notifications.length > 0 ? this.notifications.map(n => `
-          <div style="padding: 12px 14px; border-bottom: 1px solid var(--border-color); font-size: 0.82rem; color: var(--text-main); line-height: 1.4; background: ${n.isRead ? 'transparent' : 'rgba(59, 130, 246, 0.05)'}; display: flex; justify-content: space-between; align-items: flex-start; gap: 8px;">
-            <div style="flex: 1;">
-              <strong style="color: var(--accent-${n.type || 'cyan'}); font-size: 0.85rem;">${n.title}</strong>
-              <div style="color: var(--text-muted); margin-top: 3px;">${n.text}</div>
-              <div style="font-size: 0.7rem; color: var(--text-muted); margin-top: 4px; font-weight: 600;">🕒 ${n.date}</div>
-            </div>
-            ${!n.isRead ? `
-              <button title="Okundu olarak işaretle ve listeden kaldır" class="btn btn-sm btn-secondary" onclick="app.markNotificationRead('${n.id}')" style="font-size: 0.7rem; padding: 2px 6px; border-radius: 50%; min-width: 24px; height: 24px; display: flex; align-items: center; justify-content: center;">✓</button>
-            ` : ''}
-          </div>
-        `).join('') : `
-          <div style="padding: 24px; text-align: center; color: var(--text-muted); font-size: 0.85rem;">
-            🎉 Yeni bildiriminiz bulunmuyor.
-          </div>
-        `}
-      </div>
-    `;
-  }
-
-  markNotificationRead(id) {
-    const notif = this.notifications.find(n => n.id === id);
-    if (notif) {
-      notif.isRead = true;
-      this.saveNotifications();
-    }
-  }
-
-  markAllNotificationsRead() {
-    if (this.notifications) {
-      this.notifications.forEach(n => n.isRead = true);
-      this.saveNotifications();
-      this.showToast('Tüm bildirimler okundu olarak işaretlendi.', 'info');
-    }
-  }
-
-  clearAllNotifications() {
-    this.notifications = [];
-    this.saveNotifications();
-    this.showToast('Bildirim kutusu temizlendi.', 'info');
-  }
-
-  // 13. HEADER İKON BUTON AKSİYONLARI
-  toggleNotificationsDropdown(e) {
-    if (e) e.stopPropagation();
-    const dropdown = document.getElementById('dropdown-notifications');
-    if (dropdown) {
-      this.renderNotifications();
-      dropdown.classList.toggle('active');
-    }
   }
 
   toggleFullscreen() {
@@ -4422,383 +4344,91 @@ class AtolyeProApp {
     }
   }
 
-  // 14. ⏱️ SAHA TESTİ & CANLI KRONOMETRE MODÜLÜ
-  renderStopwatchTab() {
-    const container = document.getElementById('tab-stopwatch');
-    if (!container) return;
-
-    if (this.stopwatchTime === undefined) this.stopwatchTime = 0;
-    if (!this.stopwatchLaps) this.stopwatchLaps = [];
-    if (!this.data.testRuns) this.data.testRuns = [];
-
-    const formattedTime = this.formatStopwatchTime(this.stopwatchTime);
-    const bestLapMs = this.stopwatchLaps.length > 0 ? Math.min(...this.stopwatchLaps.map(l => l.ms)) : null;
-    const savedRuns = this.data.testRuns;
-
-    container.innerHTML = `
-      <div class="section-header">
-        <div class="section-title">⏱️ Saha Testi & Canlı Kronometre Dereceleri</div>
-      </div>
-
-      <div class="grid-2">
-        <div class="card">
-          <h3 style="font-size: 1.15rem; font-weight: 800; color: var(--text-main); margin-bottom: 16px; text-align: center;">⏱️ Canlı Milisaniye Kronometresi</h3>
-          
-          <div class="stopwatch-display" id="stopwatch-val">${formattedTime}</div>
-
-          <div style="display: flex; justify-content: center; gap: 10px; margin-bottom: 20px; flex-wrap: wrap;">
-            <button class="btn btn-primary btn-lg" onclick="app.toggleStopwatchTimer()">${this.stopwatchInterval ? '⏸️ Durdur' : '▶️ Başlat'}</button>
-            <button class="btn btn-cyan btn-lg" onclick="app.recordStopwatchLap()" ${!this.stopwatchInterval ? 'disabled' : ''}>🚩 Tur (Lap) At</button>
-            <button class="btn btn-secondary btn-lg" onclick="app.resetStopwatchTimer()">🔄 Sıfırla</button>
-          </div>
-
-          <!-- Test Sonucunu Projeye Kaydetme Formu -->
-          <div style="background: var(--bg-card-inner); padding: 14px; border-radius: var(--radius-md); border: 1px solid var(--border-color);">
-            <strong style="color: var(--text-main); font-size: 0.9rem; display: block; margin-bottom: 8px;">💾 Dereceyi Projeye Kaydet:</strong>
-            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px;">
-              <select class="form-control" id="sw-project-select">
-                ${this.data.projects.map(p => `<option value="${p.id}">${p.title}</option>`).join('')}
-              </select>
-              <input type="text" class="form-control" id="sw-test-name" placeholder="Parkur Adı (Örn: Çizgi İzleyen Pist A)">
-            </div>
-            <button class="btn btn-emerald" style="width: 100%; justify-content: center;" onclick="app.saveStopwatchRunToProject()">💾 Saha Test Derecesini Kaydet</button>
-          </div>
-        </div>
-
-        <div class="card">
-          <h3 style="font-size: 1.15rem; font-weight: 800; color: var(--text-main); margin-bottom: 12px;">🚩 Tur Dereceleri (${this.stopwatchLaps.length})</h3>
-          <div style="max-height: 380px; overflow-y: auto; border: 1px solid var(--border-color); border-radius: var(--radius-md);">
-            ${this.stopwatchLaps.map((lap, idx) => `
-              <div class="stopwatch-lap-item ${bestLapMs === lap.ms ? 'best-lap' : ''}">
-                <div>
-                  <strong>${idx + 1}. Tur</strong>
-                  ${bestLapMs === lap.ms ? '<span class="stock-badge stock-ok" style="font-size: 0.68rem; margin-left: 6px;">🏆 En Hızlı Tur</span>' : ''}
-                </div>
-                <div style="font-family: monospace; font-weight: 800; font-size: 1.05rem; color: var(--accent-cyan);">${lap.formatted}</div>
-              </div>
-            `).join('')}
-            ${this.stopwatchLaps.length === 0 ? '<div style="padding: 20px; text-align: center; color: var(--text-muted);">Henüz tur kaydedilmedi. Tur butonuna basarak derece ekleyebilirsiniz.</div>' : ''}
-          </div>
-        </div>
-      </div>
-
-      <!-- KAYDEDİLEN SAHA TEST DERECELERİ VE GEÇMİŞİ -->
-      <div class="card" style="margin-top: 20px;">
-        <h3 style="font-size: 1.15rem; font-weight: 800; color: var(--text-main); margin-bottom: 12px;">📊 Kaydedilen Saha Test Dereceleri & Geçmiş (${savedRuns.length})</h3>
-        <div style="overflow-x: auto;">
-          <table class="table">
-            <thead>
-              <tr>
-                <th>PROJE / ROBOT</th>
-                <th>PARKUR ADI</th>
-                <th>EN HIZLI DERECE</th>
-                <th>TOPLAM SÜRE</th>
-                <th>KAYIT TARİHİ</th>
-                <th class="admin-only">İŞLEM</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${savedRuns.length > 0 ? savedRuns.map(r => {
-                const p = this.data.projects.find(x => x.id === r.projectId);
-                return `
-                  <tr>
-                    <td><strong style="color: var(--text-main);">${p ? p.title : (r.projectTitle || 'Proje')}</strong></td>
-                    <td><span class="file-chip" style="font-size:0.75rem;">🏁 ${r.testName}</span></td>
-                    <td><span class="stock-badge stock-ok" style="font-size:0.85rem; font-weight:800; font-family:monospace;">🏆 ${r.bestLap}</span></td>
-                    <td style="font-family:monospace; color:var(--text-muted);">${r.totalTime || r.bestLap}</td>
-                    <td style="font-size:0.8rem; color:var(--text-muted);">📅 ${r.date}</td>
-                    <td class="admin-only"><button class="btn btn-sm btn-danger" onclick="app.deleteTestRun('${r.id}')">Sil</button></td>
-                  </tr>
-                `;
-              }).join('') : '<tr><td colspan="6" style="text-align:center; color:var(--text-muted); padding:16px;">Henüz kaydedilmiş saha testi derecesi bulunmuyor.</td></tr>'}
-            </tbody>
-          </table>
-        </div>
-      </div>
-    `;
+  openDataReports(kind = 'project', projectId = '') {
+    this.reportKind = kind;
+    this.reportProjectId = projectId;
+    this.switchTab('datamanager');
   }
 
-  toggleStopwatchTimer() {
-    if (this.stopwatchInterval) {
-      clearInterval(this.stopwatchInterval);
-      this.stopwatchInterval = null;
-    } else {
-      const startTime = Date.now() - (this.stopwatchTime || 0);
-      this.stopwatchInterval = setInterval(() => {
-        this.stopwatchTime = Date.now() - startTime;
-        const display = document.getElementById('stopwatch-val');
-        if (display) display.textContent = this.formatStopwatchTime(this.stopwatchTime);
-      }, 30);
-    }
-    this.renderStopwatchTab();
-  }
-
-  recordStopwatchLap() {
-    if (!this.stopwatchLaps) this.stopwatchLaps = [];
-    const formatted = this.formatStopwatchTime(this.stopwatchTime);
-    this.stopwatchLaps.unshift({ ms: this.stopwatchTime, formatted });
-    this.renderStopwatchTab();
-  }
-
-  resetStopwatchTimer() {
-    if (this.stopwatchInterval) {
-      clearInterval(this.stopwatchInterval);
-      this.stopwatchInterval = null;
-    }
-    this.stopwatchTime = 0;
-    this.stopwatchLaps = [];
-    this.renderStopwatchTab();
-  }
-
-  formatStopwatchTime(ms) {
-    const totalSec = Math.floor(ms / 1000);
-    const minutes = Math.floor(totalSec / 60).toString().padStart(2, '0');
-    const seconds = (totalSec % 60).toString().padStart(2, '0');
-    const milli = Math.floor((ms % 1000) / 10).toString().padStart(2, '0');
-    return `${minutes}:${seconds}.${milli}`;
-  }
-
-  saveStopwatchRunToProject() {
-    const projId = document.getElementById('sw-project-select')?.value;
-    const testName = document.getElementById('sw-test-name')?.value.trim() || 'Saha Parkur Testi';
-    if (!projId) {
-      this.showToast('Lütfen testin kaydedileceği projeyi seçiniz.', 'warning');
-      return;
-    }
-
-    if (!this.data.testRuns) this.data.testRuns = [];
-    const proj = this.data.projects.find(p => p.id === projId);
-
-    const bestLapMs = this.stopwatchLaps.length > 0 ? Math.min(...this.stopwatchLaps.map(l => l.ms)) : this.stopwatchTime;
-    const bestLapObj = this.stopwatchLaps.find(l => l.ms === bestLapMs);
-    const bestLapStr = bestLapObj ? bestLapObj.formatted : this.formatStopwatchTime(this.stopwatchTime);
-
-    const newRun = {
-      id: 'tr-' + Date.now(),
-      projectId: projId,
-      projectTitle: proj ? proj.title : 'Robotik Proje',
-      testName: testName,
-      bestLap: bestLapStr,
-      totalTime: this.formatStopwatchTime(this.stopwatchTime),
-      date: new Date().toLocaleDateString('tr-TR') + ' ' + new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' }),
-      lapsCount: this.stopwatchLaps.length
-    };
-
-    this.data.testRuns.unshift(newRun);
-    this.saveData();
-    this.renderStopwatchTab();
-    this.showToast(`🏆 Saha testi "${newRun.projectTitle}" projesine kaydedildi!`, 'success');
-  }
-
-  deleteTestRun(id) {
-    if (!this.checkAdminPermission()) return;
-    if (confirm('Bu saha testi derecesini silmek istediğinize emin misiniz?')) {
-      this.data.testRuns = (this.data.testRuns || []).filter(t => t.id !== id);
-      this.saveData();
-      this.renderStopwatchTab();
-      this.showToast('Saha testi kaydı silindi.', 'warning');
-    }
-  }
-
-  // 16. 💾 VERİ YÖNETİMİ & A4 RAPORLAR
   renderDataManagerTab() {
     const container = document.getElementById('tab-datamanager');
-    if (!container) return;
-
-    const dataSizeKb = (JSON.stringify(this.data).length / 1024).toFixed(1);
-
+    const kind = this.reportKind ?? 'project';
+    const canImport = !this.cloud || !this.cloudSnapshot.initialized || this.cloudRole === 'owner';
     container.innerHTML = `
-      <div class="section-header">
-        <div class="section-title">💾 Veri Yönetimi & Resmi Proje Raporları</div>
-      </div>
-
-      <div class="grid-2">
-        <!-- A4 TEKNOFEST PROJE RAPORU -->
-        <div class="card" style="display: flex; flex-direction: column; justify-content: space-between;">
-          <div>
-            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px;">
-              <h3 style="font-size: 1.15rem; font-weight: 800; color: var(--text-main); display: flex; align-items: center; gap: 8px;">
-                <span>📄</span> TEKNOFEST & MEB Robot A4 Proje Raporu
-              </h3>
-              <span class="stock-badge stock-ok" style="font-size: 0.72rem;">Baskı Hazır</span>
+      <div class="section-header"><h1 class="section-title">Veri ve Raporlar</h1></div>
+      <div class="report-layout">
+        <div class="card">
+          <h2>JSON yedekleme</h2>
+          <div class="inline-actions">
+            ${!this.cloud || this.cloudSnapshot.initialized ? '<button type="button" class="btn btn-primary" onclick="app.exportJSON()">Yedeği indir</button>' : ''}
+            ${canImport ? `<button type="button" class="btn btn-secondary" onclick="document.getElementById('backup-file').click()">${this.cloud && !this.cloudSnapshot.initialized ? 'İlk yedeği buluta aktar' : 'Yedeği geri yükle'}</button>
+            <input type="file" id="backup-file" accept=".json,application/json" hidden onchange="app.importJSON(event)">` : ''}
+          </div>
+          ${this.cloud ? '' : `<details class="report-maintenance">
+            <summary>Veri bakımı</summary>
+            <div class="inline-actions">
+              <button type="button" class="btn btn-danger" onclick="app.clearData()">Yerel verileri temizle</button>
             </div>
-            <p style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 14px;">Yarışma kurulları için resmi A4 proje künyesi ve ozalit çıktı oluşturun:</p>
-
-            <div style="margin-bottom: 14px;">
-              <label style="font-size: 0.75rem; font-weight: 700; color: var(--text-muted); display: block; margin-bottom: 4px;">RAPOR OLUŞTURULACAK PROJE</label>
-              <select class="form-control" id="report-project-select" onchange="app.generateA4ReportPreview()">
-                ${this.data.projects.map(p => `<option value="${p.id}">${p.title}</option>`).join('')}
+          </details>`}
+        </div>
+        <div class="card">
+          <h2>Raporlar</h2>
+          <div class="section-toolbar">
+            <label>Rapor türü
+              <select class="form-control" id="report-kind">
+                <option value="project">Proje raporu</option>
+                <option value="inventory">Envanter</option>
+                <option value="purchases">Satın alma listesi</option>
+                <option value="bag">Yarışma çantası</option>
+                <option value="movements">Stok hareketleri</option>
               </select>
-            </div>
+            </label>
+            <label id="report-project-field">Proje
+              <select class="form-control" id="report-project">
+                ${this.data.projects.map(project => `<option value="${this.escapeHtml(project.id)}">${this.escapeHtml(project.title)}</option>`).join('')}
+              </select>
+            </label>
+            <button type="button" class="btn btn-primary" id="print-report" onclick="app.printCurrentReport()">Yazdır / PDF</button>
           </div>
-
-          <div id="a4-report-preview-box" style="background: var(--bg-card-inner); padding: 14px; border-radius: var(--radius-md); border: 1px solid var(--border-color); font-size: 0.85rem;">
-            Seçilen projenin A4 ozalit künyesi burada hazırlanır.
-          </div>
+          <div id="report-preview" class="report-preview" aria-live="polite"></div>
         </div>
-
-        <!-- YENİ ŞIK JSON VERİ KARTINI (Sleek High-Tech Data Card) -->
-        <div class="card" style="border: 1px solid var(--border-color); background: var(--bg-card); position: relative; overflow: hidden;">
-          <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 14px; border-bottom: 1px solid var(--border-color); padding-bottom: 12px;">
-            <div>
-              <h3 style="font-size: 1.15rem; font-weight: 900; color: var(--text-main); display: flex; align-items: center; gap: 8px;">
-                <span style="font-size: 1.3rem;">💾</span> JSON Veri Kasası & Senkronizasyon
-              </h3>
-              <div style="font-size: 0.82rem; color: var(--text-muted); margin-top: 3px;">Local Storage veritabanı yedeğinizi yönetin ve aktarın</div>
-            </div>
-            <span class="stock-badge stock-ok" style="font-size: 0.72rem; padding: 4px 8px; font-weight: 800; font-family: monospace;">⚡ ${dataSizeKb} KB</span>
-          </div>
-
-          <!-- Canlı Veri İstatistik Pili -->
-          <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 16px; background: var(--bg-card-inner); padding: 10px; border-radius: var(--radius-md); border: 1px solid var(--border-color); text-align: center;">
-            <div>
-              <div style="font-size: 0.68rem; color: var(--text-muted); font-weight: 800; text-transform: uppercase;">PROJELER</div>
-              <div style="font-size: 1rem; font-weight: 900; color: var(--accent-cyan);">${this.data.projects.length} Adet</div>
-            </div>
-            <div>
-              <div style="font-size: 0.68rem; color: var(--text-muted); font-weight: 800; text-transform: uppercase;">ENVANTER</div>
-              <div style="font-size: 1rem; font-weight: 900; color: var(--accent-emerald);">${this.data.inventory.length} Parça</div>
-            </div>
-            <div>
-              <div style="font-size: 0.68rem; color: var(--text-muted); font-weight: 800; text-transform: uppercase;">GÖREVLER</div>
-              <div style="font-size: 1rem; font-weight: 900; color: var(--accent-amber);">${this.data.tasks.length} Madde</div>
-            </div>
-          </div>
-
-          <!-- Aksiyon Kartları Grid -->
-          <div style="display: flex; flex-direction: column; gap: 10px;">
-            <!-- Box 1: Dışa Aktar -->
-            <div style="background: var(--bg-card-inner); border: 1px solid var(--border-color); border-left: 4px solid var(--primary); padding: 12px 14px; border-radius: var(--radius-md); display: flex; justify-content: space-between; align-items: center; gap: 10px;">
-              <div>
-                <strong style="color: var(--text-main); font-size: 0.88rem; display: flex; align-items: center; gap: 6px;">📥 Veri Yedeği İndir</strong>
-                <div style="font-size: 0.78rem; color: var(--text-muted); margin-top: 2px;">Tüm projeler, envanter ve testleri .json olarak kaydeder.</div>
-              </div>
-              <button class="btn btn-primary btn-sm" style="flex-shrink: 0;" onclick="app.exportJSON()">📥 İndir (.json)</button>
-            </div>
-
-            <!-- Box 2: İçeri Aktar -->
-            <div style="background: var(--bg-card-inner); border: 1px solid var(--border-color); border-left: 4px solid var(--accent-cyan); padding: 12px 14px; border-radius: var(--radius-md); display: flex; justify-content: space-between; align-items: center; gap: 10px;">
-              <div>
-                <strong style="color: var(--text-main); font-size: 0.88rem; display: flex; align-items: center; gap: 6px;">📤 Yedek Veri Yükle</strong>
-                <div style="font-size: 0.78rem; color: var(--text-muted); margin-top: 2px;">Daha önce aldığınız yedeği geri yükler.</div>
-              </div>
-              <label class="btn btn-secondary btn-sm" style="cursor: pointer; flex-shrink: 0;">
-                📤 Dosya Seç
-                <input type="file" accept=".json" onchange="app.importJSON(event)" style="display: none;">
-              </label>
-            </div>
-
-            <!-- Box 3: Verileri Temizle (Admin Only) -->
-            <div class="admin-only" style="background: rgba(225, 29, 72, 0.05); border: 1px solid rgba(225, 29, 72, 0.2); border-left: 4px solid var(--accent-rose); padding: 12px 14px; border-radius: var(--radius-md); display: flex; justify-content: space-between; align-items: center; gap: 10px;">
-              <div>
-                <strong style="color: var(--accent-rose); font-size: 0.88rem; display: flex; align-items: center; gap: 6px;">🗑️ Verileri Temizle (Boş Duruma Getir)</strong>
-                <div style="font-size: 0.78rem; color: var(--text-muted); margin-top: 2px;">Tüm proje ve envanter verilerini silerek sistemi sıfırlar.</div>
-              </div>
-              <button class="btn btn-danger btn-sm" style="flex-shrink: 0;" onclick="app.clearData()">🗑️ Temizle</button>
-            </div>
-
-            <!-- Box 4: Örnek Demo Yükle (Admin Only) -->
-            <div class="admin-only" style="background: rgba(245, 158, 11, 0.05); border: 1px solid rgba(245, 158, 11, 0.2); border-left: 4px solid var(--accent-amber); padding: 12px 14px; border-radius: var(--radius-md); display: flex; justify-content: space-between; align-items: center; gap: 10px;">
-              <div>
-                <strong style="color: var(--accent-amber); font-size: 0.88rem; display: flex; align-items: center; gap: 6px;">🔄 Örnek Demo Verileri Yükle</strong>
-                <div style="font-size: 0.78rem; color: var(--text-muted); margin-top: 2px;">Test amaçlı örnek Teknofest/MEB proje şablonlarını yükler.</div>
-              </div>
-              <button class="btn btn-warning btn-sm" style="flex-shrink: 0; background: var(--accent-amber); color: white; border: none; padding: 6px 12px; border-radius: 6px; font-size: 0.82rem; font-weight: 700; cursor: pointer;" onclick="app.resetData()">🔄 Demo Yükle</button>
-            </div>
-          </div>
-        </div>
-      </div>
-    `;
-
-    this.generateA4ReportPreview();
+      </div>`;
+    const kindSelect = document.getElementById('report-kind');
+    kindSelect.value = kind;
+    const projectSelect = document.getElementById('report-project');
+    const project = this.data.projects.find(item => item.id === this.reportProjectId) ?? this.data.projects[0];
+    projectSelect.value = project?.id ?? '';
+    kindSelect.addEventListener('change', () => this.updateReportPreview());
+    projectSelect.addEventListener('change', () => this.updateReportPreview());
+    this.updateReportPreview();
   }
 
-  previewQRLabel() {
-    const sel = document.getElementById('qr-item-select');
-    if (!sel) return;
-    const val = sel.value;
-    const titleEl = document.getElementById('qr-label-title');
-    const subEl = document.getElementById('qr-label-sub');
+  updateReportPreview() {
+    this.reportKind = document.getElementById('report-kind').value;
+    this.reportProjectId = document.getElementById('report-project').value;
+    document.getElementById('report-project-field').hidden = this.reportKind !== 'project';
+    const report = KovanReports.render(this.data, this.reportKind, this.reportProjectId);
+    document.getElementById('report-preview').innerHTML = report
+      ? `<h3>${this.escapeHtml(report.title)}</h3>${report.body}`
+      : '<p>Rapor oluşturmak için bir proje ekleyin.</p>';
+    document.getElementById('print-report').disabled = !report;
+  }
 
-    if (val.startsWith('inv-')) {
-      const item = this.data.inventory.find(i => i.id === val.replace('inv-', ''));
-      if (item) {
-        if (titleEl) titleEl.textContent = item.name;
-        if (subEl) subEl.textContent = `Konum: ${item.location || 'Atölye'} | Kalan: ${item.totalStock - item.usedStock} ${item.unit}`;
-      }
-    } else {
-      const proj = this.data.projects.find(p => p.id === val.replace('proj-', ''));
-      if (proj) {
-        if (titleEl) titleEl.textContent = proj.title;
-        if (subEl) subEl.textContent = `Proje Kodu: RK-PROJ-${proj.id} | %${proj.progress}`;
-      }
+  printCurrentReport() {
+    if (!this.checkAdminPermission()) return;
+    const report = KovanReports.render(this.loadData(), this.reportKind, this.reportProjectId);
+    if (report && !KovanReports.print(report, localStorage.getItem('kovan_workshop_name'))) {
+      this.showToast('Yazdırma penceresi açılamadı. Tarayıcıda açılır pencereye izin verin.', 'warning');
     }
   }
 
-  generateA4ReportPreview() {
-    const projId = document.getElementById('report-project-select')?.value;
-    const box = document.getElementById('a4-report-preview-box');
-    if (!box) return;
-
-    const proj = this.data.projects.find(p => p.id === projId) || this.data.projects[0];
-    if (!proj) return;
-
-    const comp = this.data.competitions.find(c => c.id === proj.competitionId);
-    const students = this.data.students.filter(s => proj.assignedStudents && proj.assignedStudents.includes(s.id));
-    const bom = proj.assignedComponents || [];
-
-    box.innerHTML = `
-      <div style="background: #ffffff; color: #0f172a; padding: 18px; border-radius: var(--radius-md); border: 2px solid #2563eb;">
-        <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #2563eb; padding-bottom: 8px; margin-bottom: 12px;">
-          <strong style="font-size: 1.1rem; color: #2563eb;">🐝 KOVAN RESMİ PROJE KÜNYESİ</strong>
-          <span style="font-weight: 800; font-size: 0.8rem;">Tarih: ${new Date().toLocaleDateString('tr-TR')}</span>
-        </div>
-
-        <h2 style="font-size: 1.3rem; font-weight: 900; margin-bottom: 4px; color: #0f172a;">🤖 ${proj.title}</h2>
-        <div style="font-size: 0.82rem; color: #475569; margin-bottom: 10px;">🏆 Hedef Yarışma: <strong>${comp ? comp.title : 'Genel'}</strong> | Kategori: <strong>${proj.category}</strong></div>
-
-        <p style="font-size: 0.85rem; color: #334155; line-height: 1.4; margin-bottom: 12px;">${proj.description || 'Detay açıklama.'}</p>
-
-        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; font-size: 0.8rem;">
-          <div style="background: #f8fafc; padding: 8px; border-radius: 6px; border: 1px solid #cbd5e1;">
-            <strong>👥 Takım Üyeleri (${students.length}):</strong><br>
-            ${students.map(s => `• ${s.fullName} (${s.role || 'Üye'})`).join('<br>') || 'Atanmadı'}
-          </div>
-          <div style="background: #f8fafc; padding: 8px; border-radius: 6px; border: 1px solid #cbd5e1;">
-            <strong>🛠️ Ekli Malzemeler (${bom.length}):</strong><br>
-            ${bom.slice(0, 4).map(b => `• ${b.name} (${b.qty} Adet)`).join('<br>') || 'Malzeme eklenmedi'}
-          </div>
-        </div>
-
-        <div style="margin-top: 12px; text-align: right;">
-          <button class="btn btn-sm btn-primary" onclick="window.print()">🖨️ A4 Çıktı / PDF Al</button>
-        </div>
-      </div>
-    `;
-  }
 
   // 18. 📝 İHTİYAÇ & SATIN ALMA LİSTESİ MODÜLÜ (ADMIN ONLY)
   renderPurchaseListTab() {
     const container = document.getElementById('tab-purchaselist');
     if (!container) return;
 
-    if (!this.data.purchaseList) {
-      this.data.purchaseList = [
-        { id: 'pur-1', name: 'QTR-8A Çizgi Sensör Kartı', category: 'Sensör', qty: 2, unitPrice: 350, priority: 'Acil', projectId: 'proj-101', projectTitle: 'Şimşek-02 Hızlı Çizgi İzleyen', bought: false },
-        { id: 'pur-2', name: 'N20 Redüktörlü 6V 1000 RPM Motor', category: 'Motor & Sürücü', qty: 4, unitPrice: 220, priority: 'Acil', projectId: 'proj-101', projectTitle: 'Şimşek-02 Hızlı Çizgi İzleyen', bought: false },
-        { id: 'pur-3', name: '3S 11.1V 2200mAh LiPo Batarya (60C)', category: 'Batarya & Güç', qty: 2, unitPrice: 650, priority: 'Normal', projectId: 'proj-102', projectTitle: 'Karasaban Otonom Zirai İHA', bought: false },
-        { id: 'pur-4', name: 'PLA+ Filament 1.75mm Siyah 1Kg', category: 'Filament & 3D', qty: 3, unitPrice: 450, priority: 'Normal', projectId: '', projectTitle: 'Atölye Genel', bought: false },
-        { id: 'pur-5', name: 'Nvidia Jetson Nano 4GB Yapay Zeka Kartı', category: 'Mikrodenetleyici', qty: 1, unitPrice: 4800, priority: 'Acil', projectId: 'proj-104', projectTitle: 'Akıllı Geri Dönüşüm & AI Atık Ayıklama', bought: false },
-        { id: 'pur-6', name: 'Pixhawk 2.4.8 Uçuş Kontrol Kartı Kit', category: 'Kontrol Kartı', qty: 1, unitPrice: 2450, priority: 'Acil', projectId: 'proj-102', projectTitle: 'Karasaban Otonom Zirai İHA', bought: false },
-        { id: 'pur-7', name: 'TB6612FNG Çift Motor Sürücü Kartı', category: 'Motor & Sürücü', qty: 3, unitPrice: 180, priority: 'Normal', projectId: 'proj-103', projectTitle: 'Poyraz-01 Stratejik Mini Sumo', bought: false },
-        { id: 'pur-8', name: 'eSUN PETG Filament 1.75mm Turuncu 1Kg', category: 'Filament & 3D', qty: 2, unitPrice: 520, priority: 'Normal', projectId: 'proj-105', projectTitle: 'Atlas 4-Eksen Hassas Robot Kol', bought: true },
-        { id: 'pur-9', name: 'HC-05 Bluetooth Telemetri Modülü', category: 'Haberleşme', qty: 4, unitPrice: 120, priority: 'Normal', projectId: 'proj-106', projectTitle: 'Engelsiz Yaşam & Göz Takip Asistanı', bought: true },
-        { id: 'pur-10', name: '12V 2A LiPo Balanslı Şarj Cihazı (IMAX B6)', category: 'Batarya & Güç', qty: 1, unitPrice: 890, priority: 'Acil', projectId: '', projectTitle: 'Atölye Genel', bought: false }
-      ];
-      this.saveData();
-    }
-
-    const items = this.data.purchaseList;
+    const items = this.data.purchaseList ?? [];
     this.purchaseSearchQuery = this.purchaseSearchQuery || '';
 
     const pendingItems = items.filter(i => !i.bought);
@@ -4813,10 +4443,10 @@ class AtolyeProApp {
 
     container.innerHTML = `
       <div class="section-header">
-        <div class="section-title">📝 İhtiyaç & Satın Alma Yönetim Paneli <span>(${filteredItems.length}/${items.length} Kalem)</span></div>
+        <div class="section-title">Satın Alma Listesi <span>(${filteredItems.length}/${items.length} Kalem)</span></div>
         <div class="filter-bar">
           <button class="btn btn-primary admin-only" onclick="app.openPurchaseModal()">+ Yeni İhtiyaç Ekle</button>
-          <button class="btn btn-cyan" onclick="window.print()">🖨️ İstek Formunu Yazdır / PDF</button>
+
         </div>
       </div>
 
@@ -4968,7 +4598,7 @@ class AtolyeProApp {
     if (modal) modal.classList.add('active');
   }
 
-  savePurchaseItemFromForm(e) {
+  async savePurchaseItemFromForm(e) {
     if (e) e.preventDefault();
     if (!this.checkAdminPermission()) return;
 
@@ -5010,48 +4640,50 @@ class AtolyeProApp {
       this.showToast('Yeni ihtiyaç kalemi listeye eklendi!', 'success');
     }
 
-    this.saveData();
+    if (!await this.saveData()) return;
     this.closeAllModals();
     this.renderPurchaseListTab();
   }
 
-  deletePurchaseItem(id) {
+  async deletePurchaseItem(id) {
     if (!this.checkAdminPermission()) return;
     if (confirm('Bu ihtiyaç kalemini silmek istediğinize emin misiniz?')) {
       this.data.purchaseList = this.data.purchaseList.filter(i => i.id !== id);
-      this.saveData();
+      if (!await this.saveData()) return;
       this.renderPurchaseListTab();
       this.showToast('İhtiyaç kalemi silindi.', 'warning');
     }
   }
 
-  markPurchaseItemBought(id) {
+  async markPurchaseItemBought(id) {
     if (!this.checkAdminPermission()) return;
-    const item = this.data.purchaseList.find(i => i.id === id);
-    if (!item) return;
+    const data = this.loadData();
+    const item = data.purchaseList.find(i => i.id === id);
+    if (!item || item.bought || !Number.isSafeInteger(item.qty) || item.qty < 1) return;
 
-    item.bought = true;
-
-    // Envantere otomatik ekle veya stoku artır
-    let invItem = this.data.inventory.find(inv => inv.name.toLowerCase() === item.name.toLowerCase());
-    if (invItem) {
-      invItem.totalStock += item.qty;
-    } else {
-      this.data.inventory.unshift({
-        id: 'inv-' + Date.now(),
-        name: item.name,
-        category: item.category,
-        unit: 'Adet',
-        totalStock: item.qty,
-        usedStock: 0,
-        location: 'Atölye Depo',
-        assignedProjects: []
-      });
+    const matches = data.inventory.filter(inv => inv.name.toLocaleLowerCase('tr-TR') === item.name.toLocaleLowerCase('tr-TR'));
+    const invItem = matches[0];
+    if (matches.length > 1 || (invItem && KovanData.remaining(invItem) === null)) {
+      this.showToast('Satın almayı kaydetmeden önce envanterdeki malzeme kaydını ve adedini doğrulayın.', 'warning');
+      return;
     }
 
-    this.saveData();
+    if (invItem) {
+      if (!KovanData.changeStock(data, invItem, 'satinalma', item.qty, 'Satın alma listesinden')) return;
+    } else {
+      const newItem = {
+        id: 'inv-' + Date.now(), name: item.name, category: item.category, unit: 'Adet',
+        totalStock: item.qty, usedStock: 0, location: '', assignedProjects: []
+      };
+      data.inventory.unshift(newItem);
+      KovanData.recordStock(data, newItem, 'satinalma', item.qty, KovanData.stockBalance(), { note: 'Satın alma listesinden' });
+    }
+    item.bought = true;
+
+    if (!await this.saveData(data)) return;
+    this.data = data;
     this.renderPurchaseListTab();
-    this.showToast(`🎉 "${item.name}" satın alındı olarak işaretlendi ve envantere eklendi!`, 'success');
+    this.showToast('Satın alma envantere işlendi.', 'success');
   }
 
   // 17. ⚙️ SİSTEM AYARLARI
@@ -5059,8 +4691,8 @@ class AtolyeProApp {
     const container = document.getElementById('tab-settings');
     if (!container) return;
 
-    const notifs = this.notifications || [];
-    const unreadCount = notifs.filter(n => !n.read).length;
+    const notifs = this.generateRealNotifications();
+    const unreadCount = this.notificationsRead ? 0 : notifs.length;
 
     container.innerHTML = `
       <div class="section-header">
@@ -5085,12 +4717,12 @@ class AtolyeProApp {
 
           <div style="display: flex; flex-direction: column; gap: 10px; max-height: 280px; overflow-y: auto;">
             ${notifs.length > 0 ? notifs.map(n => `
-              <div style="background: var(--bg-card-inner); padding: 12px 16px; border-radius: var(--radius-md); border: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center; opacity: ${n.read ? '0.75' : '1'}; flex-wrap: wrap; gap: 8px;">
+              <div style="background: var(--bg-card-inner); padding: 12px 16px; border-radius: var(--radius-md); border: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center; opacity: ${this.notificationsRead ? '0.75' : '1'}; flex-wrap: wrap; gap: 8px;">
                 <div style="display: flex; align-items: center; gap: 12px;">
                   <span style="font-size: 1.3rem;">${n.icon || '🔔'}</span>
                   <div>
                     <div style="font-weight: 700; color: var(--text-main); font-size: 0.92rem;">${this.escapeHtml(n.title)}</div>
-                    <div style="font-size: 0.82rem; color: var(--text-muted);">${this.escapeHtml(n.text)}</div>
+                    <div style="font-size: 0.82rem; color: var(--text-muted);">${this.escapeHtml(n.desc)}</div>
                   </div>
                 </div>
                 <div style="font-size: 0.75rem; color: var(--text-dim); white-space: nowrap; margin-left: auto;">${this.formatDateTR(n.date)}</div>
@@ -5131,8 +4763,7 @@ class AtolyeProApp {
           </div>
         </div>
 
-        <!-- 3. YÖNETİCİ ERİŞİMİ & GÜVENLİK -->
-        <div class="card" style="width: 100%; border: 1px solid var(--border-color); background: var(--bg-card); padding: 20px; border-radius: var(--radius-lg);">
+        ${this.cloud ? this.renderCloudAccount() : `<div class="card" style="width: 100%; border: 1px solid var(--border-color); background: var(--bg-card); padding: 20px; border-radius: var(--radius-lg);">
           <h3 style="font-size: 1.15rem; font-weight: 800; color: var(--text-main); margin-bottom: 6px;">🔑 Yönetici Erişimi & PIN Güvenliği</h3>
           <p style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 16px;">Yönetici moduna geçiş yapabilir ve 4 haneli erişim PIN kodunuzu güncelleyebilirsiniz.</p>
           
@@ -5157,44 +4788,128 @@ class AtolyeProApp {
               </div>
             </div>
           </div>
-        </div>
+        </div>`}
 
-        <!-- 4. ATÖLYE & OKUL BİLGİLERİ -->
-        <div class="card" style="width: 100%; border: 1px solid var(--border-color); background: var(--bg-card); padding: 20px; border-radius: var(--radius-lg);">
-          <h3 style="font-size: 1.15rem; font-weight: 800; color: var(--text-main); margin-bottom: 6px;">🏫 Atölye & Okul Bilgileri</h3>
-          <p style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 16px;">Atölye adını ve sorumlu danışman öğretmen bilgilerini düzenleyebilirsiniz.</p>
-
-          <div class="grid-2" style="gap: 14px;">
-            <div>
-              <label style="font-size: 0.78rem; font-weight: 700; color: var(--text-muted);">ATÖLYE ADI</label>
-              <input type="text" class="form-control" value="Kovan İnovasyon & Robotik Atölyesi">
-            </div>
-            <div>
-              <label style="font-size: 0.78rem; font-weight: 700; color: var(--text-muted);">BAŞKAN / DANIŞMAN ÖĞRETMEN</label>
-              <input type="text" class="form-control" value="Ahmet Yılmaz (Robotik Danışmanı)">
-            </div>
-          </div>
-        </div>
-
-        <!-- 5. VERİ YÖNETİMİ & SIFIRLAMA KISAYOLU -->
-        <div class="card" style="width: 100%; border: 1px solid var(--border-color); background: var(--bg-card); padding: 20px; border-radius: var(--radius-lg);">
-          <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 14px;">
-            <div>
-              <h3 style="font-size: 1.15rem; font-weight: 800; color: var(--text-main); margin-bottom: 4px;">💾 Veri Yönetimi & Yedekleme</h3>
-              <p style="font-size: 0.85rem; color: var(--text-muted);">Tüm uygulama verilerinizi JSON olarak yedekleyin veya fabrika ayarlarına sıfırlayın.</p>
-            </div>
-            <div style="display: flex; gap: 10px; flex-wrap: wrap;">
-              <button class="btn btn-secondary" onclick="app.exportAllDataJSON()">📥 JSON Yedek İndir</button>
-              <button class="btn btn-danger admin-only" onclick="app.resetData()">🗑️ Tüm Verileri Sıfırla</button>
-            </div>
-          </div>
-        </div>
 
       </div>
     `;
   }
 
+  renderCloudAccount() {
+    const roleNames = { owner: 'Sahip', admin: 'Yönetici', viewer: 'Ekip üyesi' };
+    const role = roleNames[this.cloudRole] ?? 'Ziyaretçi';
+    return `<section class="card">
+      <h2>Google hesabı</h2>
+      <div class="inline-actions">
+        <span>${this.escapeHtml(this.cloudUser?.email ?? role)}${this.cloudUser ? ` · ${role}` : ''}</span>
+        <button type="button" class="btn btn-primary" onclick="app.handleAdminMenuAction()">
+          ${this.cloudRole ? 'Oturumu kapat' : 'Google hesabı'}
+        </button>
+      </div>
+      ${this.cloudRole === 'owner' ? `
+        <details>
+          <summary>Ekip erişimi</summary>
+          <form class="inline-actions" onsubmit="app.saveCloudMember(event)">
+            <label>Google hesabı <input class="form-control" name="email" type="email" required></label>
+            <label>Rol <select class="form-control" name="role">
+              <option value="viewer">Ekip üyesi</option>
+              <option value="admin">Yönetici</option>
+            </select></label>
+            <button type="submit" class="btn btn-primary">Erişim ver</button>
+          </form>
+          <button type="button" class="btn btn-secondary" onclick="app.refreshCloudMembers()">Erişim listesini göster</button>
+          <div id="cloud-members" aria-live="polite"></div>
+        </details>
+        <details>
+          <summary>Öğrenci Gmail kayıtları</summary>
+          <button type="button" class="btn btn-secondary" onclick="app.refreshCloudStudentRegistrations()">Bekleyen kayıtları göster</button>
+          <div id="cloud-student-registrations" aria-live="polite"></div>
+        </details>` : ''}
+    </section>`;
+  }
+
+  async refreshCloudMembers() {
+    if (this.cloudRole !== 'owner') return;
+    const user = this.cloudUser;
+    try {
+      const members = await this.cloud.listMembers();
+      const container = document.getElementById('cloud-members');
+      if (!container || this.cloudUser !== user || this.cloudRole !== 'owner') return;
+      const names = { owner: 'Sahip', admin: 'Yönetici', viewer: 'Ekip üyesi' };
+      container.innerHTML = members.map(({ email, role }) => `<div class="compact-row">
+        <span>${this.escapeHtml(email)} · ${this.escapeHtml(names[role] ?? 'Bilinmeyen rol')}</span>
+        ${role === 'owner' ? '' : `<button type="button" class="btn btn-danger" data-email="${this.escapeHtml(email)}"
+          onclick="app.removeCloudMember(this.dataset.email)">Erişimi kaldır</button>`}
+      </div>`).join('') || '<p>Erişim kaydı yok.</p>';
+    } catch {
+      this.showToast('Erişim listesi yüklenemedi.', 'warning');
+    }
+  }
+
+  async refreshCloudStudentRegistrations() {
+    if (this.cloudRole !== 'owner') return;
+    const user = this.cloudUser;
+    const container = document.getElementById('cloud-student-registrations');
+    if (!container) return;
+    container.textContent = 'Öğrenci kayıtları yükleniyor…';
+    try {
+      const registrations = await this.cloud.listStudentRegistrations();
+      if (this.cloudUser !== user || this.cloudRole !== 'owner') return;
+      container.innerHTML = registrations.map(({ uid, email }) => `<div class="compact-row">
+        <span>${this.escapeHtml(email)}</span>
+        <button type="button" class="btn btn-primary" data-uid="${this.escapeHtml(uid)}"
+          onclick="app.approveCloudStudent(this)">Ekip erişimini onayla</button>
+      </div>`).join('') || '<p>Bekleyen öğrenci kaydı yok.</p>';
+    } catch {
+      container.textContent = 'Öğrenci kayıtları yüklenemedi. Yeniden dene.';
+    }
+  }
+
+  async approveCloudStudent(button) {
+    if (this.cloudRole !== 'owner' || button.disabled) return;
+    button.disabled = true;
+    const user = this.cloudUser;
+    try {
+      const approved = await this.cloud.approveStudentRegistration(button.dataset.uid);
+      if (this.cloudUser !== user || this.cloudRole !== 'owner') return;
+      if (approved) this.showToast('Öğrenciye ekip erişimi verildi.', 'success');
+      void this.refreshCloudStudentRegistrations();
+      if (document.getElementById('cloud-members')?.hasChildNodes()) void this.refreshCloudMembers();
+    } catch {
+      if (this.cloudUser === user && this.cloudRole === 'owner') this.showToast('Öğrenci kaydı onaylanamadı.', 'warning');
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  async saveCloudMember(event) {
+    event.preventDefault();
+    if (this.cloudRole !== 'owner') return;
+    const form = event.currentTarget;
+    const values = new FormData(form);
+    try {
+      await this.cloud.setMember(values.get('email').trim(), values.get('role'));
+      form.reset();
+      await this.refreshCloudMembers();
+      this.showToast('Ekip erişimi kaydedildi.', 'success');
+    } catch {
+      this.showToast('Erişim kaydedilemedi. Hesap adresini ve yetkini kontrol et.', 'warning');
+    }
+  }
+
+  async removeCloudMember(email) {
+    if (this.cloudRole !== 'owner' || !confirm('Bu hesabın Kovan erişimi kaldırılsın mı?')) return;
+    try {
+      await this.cloud.setMember(email, null);
+      await this.refreshCloudMembers();
+      this.showToast('Erişim kaldırıldı.', 'success');
+    } catch {
+      this.showToast('Erişim kaldırılamadı.', 'warning');
+    }
+  }
+
   updateAdminPin() {
+    if (this.cloud) return;
     if (!this.checkAdminPermission()) return;
     const newPin = document.getElementById('new-admin-pin')?.value.trim();
     if (!newPin || newPin.length < 4) {
@@ -5206,25 +4921,25 @@ class AtolyeProApp {
     this.showToast('Yönetici PIN kodu güncellendi!', 'success');
   }
 
-  awardStudentBadge(studentId, badgeName) {
+  async awardStudentBadge(studentId, badgeName) {
     if (!this.checkAdminPermission()) return;
     const s = this.data.students.find(x => x.id === studentId);
     if (!s) return;
     if (!s.badges) s.badges = [];
     if (!s.badges.includes(badgeName)) {
       s.badges.push(badgeName);
-      this.saveData();
+      if (!await this.saveData()) return;
       this.render();
       this.showToast(`🏆 ${s.fullName} öğrencisine "${badgeName}" rozeti verildi!`, 'success');
     }
   }
 
-  removeStudentBadge(studentId, badgeName) {
+  async removeStudentBadge(studentId, badgeName) {
     if (!this.checkAdminPermission()) return;
     const s = this.data.students.find(x => x.id === studentId);
     if (!s || !s.badges) return;
     s.badges = s.badges.filter(b => b !== badgeName);
-    this.saveData();
+    if (!await this.saveData()) return;
     this.render();
     this.showToast(`Rozet kaldırıldı: ${badgeName}`, 'warning');
   }
@@ -5260,6 +4975,25 @@ class AtolyeProApp {
 let app;
 function initApp() {
   window.app = app = new AtolyeProApp();
+  const location = window.location;
+  const query = new URLSearchParams(location.search);
+  if (app.cloud) {
+    if (location.hash === '#yonetici') app.switchTab('settings');
+    else app.switchTab('calendar');
+    if (location.hash === '#proje') app.cloudProjectLink = query.get('proje');
+    if (location.hash === '#veri-ve-raporlar') {
+      app.pendingAdminTab = 'datamanager';
+      app.reportProjectId = query.get('proje');
+    }
+    if (location.hash === '#malzeme-dolabi') {
+      app.pendingAdminTab = 'cabinet';
+      app.cabinetProjectId = query.get('proje');
+      app.cabinetView = app.cabinetProjectId ? 'allocations' : 'inventory';
+    }
+    return;
+  }
+  if (location.hash === '#veri-ve-raporlar') app.openDataReports('project', query.get('proje'));
+  if (location.hash === '#malzeme-dolabi') app.openCabinet(query.has('proje') ? 'allocations' : 'inventory', query.get('proje'));
 }
 if (document.readyState === 'loading') {
   document.addEventListener('DOMContentLoaded', initApp);

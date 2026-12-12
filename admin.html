@@ -3,6 +3,13 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <script src="js/kovan-bulut-ayar.js"></script>
+    <script>
+        if (window.KovanFirebaseConfig) {
+            document.documentElement.hidden = true;
+            window.location.replace('index.html#yonetici');
+        }
+    </script>
     <title>Kovan Yönetim Paneli</title>
     <!-- Font Awesome -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" integrity="sha384-iw3OoTErCYJJB9mCa8LNS2hbsQ7M3C0EpIsO/H5+EGAkPGc6rk+V8i04oW/K5xq0" crossorigin="anonymous">
@@ -21,7 +28,7 @@
         <!-- 1. İLK KURULUM KUTUSU (ŞİFRE HENÜZ OLUŞTURULMAMIŞSA GÖRÜNÜR) -->
         <div class="login-box glass-panel" id="box-setup" style="display: none;">
             <div class="login-logo-container" style="background: transparent; border: none; box-shadow: none; width: 80px; height: 80px; margin: 0 auto 16px;">
-                <img src="images/kovan-logo.png" alt="Kovan Logo" onerror="this.src='../assets/kovan-logo.png';" style="width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 4px 12px rgba(245, 158, 11, 0.4));">
+                <img src="images/kovan-logo.png" alt="Kovan Logo" style="width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 4px 12px rgba(245, 158, 11, 0.4));">
             </div>
             <h2>🔑 İlk Kurulum: Şifre Belirle</h2>
             <p style="margin-bottom: 20px; font-size: 0.88rem; color: var(--text-muted);">
@@ -44,7 +51,7 @@
         <!-- 2. NORMAL GİRİŞ KUTUSU (ŞİFRE DAHA ÖNCE OLUŞTURULMUŞSA GÖRÜNÜR) -->
         <div class="login-box glass-panel" id="box-login" style="display: none;">
             <div class="login-logo-container" style="background: transparent; border: none; box-shadow: none; width: 80px; height: 80px; margin: 0 auto 20px;">
-                <img src="images/kovan-logo.png" alt="Kovan Logo" onerror="this.src='../assets/kovan-logo.png';" style="width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 4px 12px rgba(245, 158, 11, 0.4));">
+                <img src="images/kovan-logo.png" alt="Kovan Logo" style="width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 4px 12px rgba(245, 158, 11, 0.4));">
             </div>
             <h2>Kovan Yönetim</h2>
             <p style="margin-bottom: 22px; font-size: 0.9rem; color: var(--text-muted);">Sisteme erişmek için belirlediğiniz Yönetici Şifrenizi girin.</p>
@@ -64,7 +71,7 @@
         <aside class="admin-sidebar">
             <div class="sidebar-header">
                 <div class="sidebar-brand-group">
-                    <img src="images/kovan-logo.png" alt="Kovan Logo" class="sidebar-logo-img" onerror="this.src='../assets/kovan-logo.png';">
+                    <img src="images/kovan-logo.png" alt="Kovan Logo" class="sidebar-logo-img">
                     <div class="sidebar-brand-text">
                         <span class="brand-title" style="background: linear-gradient(90deg, #f59e0b, #ef4444); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">Kovan</span>
                         <span class="brand-subtitle">Akıllı Atölye Üssü</span>
@@ -73,8 +80,8 @@
             </div>
             <nav class="sidebar-nav">
                 <a href="#" class="nav-item active" data-target="tab-genel">⚙️ Genel Ayarlar</a>
-                <a href="#" class="nav-item" data-target="tab-yedekleme">💾 Veri Yönetimi & Yedek</a>
-                <a href="#" class="nav-item" data-target="tab-cantahazirlik">🎒 Yarışma Çantası</a>
+
+
                 <a href="#" class="nav-item" data-target="tab-kullanici">👥 Güvenlik & Şifre</a>
                 <a href="index.html" class="nav-item" style="margin-top: 20px; border-top: 1px solid rgba(255,255,255,0.1); padding-top: 15px; background: rgba(59, 130, 246, 0.12); color: #93c5fd; border-color: rgba(59, 130, 246, 0.3);">
                     🏠 Ana Uygulamaya Dön
@@ -128,176 +135,13 @@
                         <div style="margin-top: 24px; padding: 16px; background: rgba(59, 130, 246, 0.06); border: 1px solid rgba(59, 130, 246, 0.2); border-radius: 12px;">
                             <h4 style="margin: 0 0 8px; font-size: 0.95rem; color: var(--primary);">ℹ️ Çevrimdışı & Yerel Çalışma Güvencesi</h4>
                             <p style="margin: 0; font-size: 0.85rem; color: var(--text-muted); line-height: 1.5;">
-                                Kovan, sunucu veya internet bağlantısı gerektirmeksizin tamamen tarayıcınızın yerel depolama alanında (LocalStorage) çalışır. Verilerinizi kaybetmemek için düzenli aralıklarla <strong>Veri Yönetimi</strong> sekmesinden JSON yedeği alabilirsiniz.
+                                Kovan'ın yerel sürümü kayıtları tarayıcınızda saklar. <strong>Veri ve Raporlar</strong> ekranından JSON yedeği alabilirsiniz.
                             </p>
                         </div>
                     </div>
                 </section>
 
                 <!-- SEKME 2: VERİ YÖNETİMİ & YEDEKLEME -->
-                <section id="tab-yedekleme" class="tab-pane">
-                    <!-- Canlı Veri Durum Özeti -->
-                    <div class="glass-card" style="margin-bottom: 20px;">
-                        <h3><i class="fa-solid fa-chart-pie"></i> Güncel Veri Durumu & İstatistikler</h3>
-                        <p style="color: var(--text-muted); font-size: 0.88rem; margin-bottom: 16px;">
-                            Yerel veritabanınızdaki aktif varlıklar ve depolama kullanımınız:
-                        </p>
-                        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px;" id="admin-stats-grid">
-                            <div style="background: var(--bg-dark); padding: 14px; border-radius: 12px; border: 1px solid rgba(0,0,0,0.06); text-align: center;">
-                                <div style="font-size: 0.72rem; color: var(--text-muted); font-weight: 700; text-transform: uppercase;">PROJELER</div>
-                                <div id="stat-projects" style="font-size: 1.4rem; font-weight: 800; color: #3b82f6; margin-top: 4px;">0</div>
-                            </div>
-                            <div style="background: var(--bg-dark); padding: 14px; border-radius: 12px; border: 1px solid rgba(0,0,0,0.06); text-align: center;">
-                                <div style="font-size: 0.72rem; color: var(--text-muted); font-weight: 700; text-transform: uppercase;">GÖREVLER</div>
-                                <div id="stat-tasks" style="font-size: 1.4rem; font-weight: 800; color: #10b981; margin-top: 4px;">0</div>
-                            </div>
-                            <div style="background: var(--bg-dark); padding: 14px; border-radius: 12px; border: 1px solid rgba(0,0,0,0.06); text-align: center;">
-                                <div style="font-size: 0.72rem; color: var(--text-muted); font-weight: 700; text-transform: uppercase;">YARIŞMALAR</div>
-                                <div id="stat-comps" style="font-size: 1.4rem; font-weight: 800; color: #f59e0b; margin-top: 4px;">0</div>
-                            </div>
-                            <div style="background: var(--bg-dark); padding: 14px; border-radius: 12px; border: 1px solid rgba(0,0,0,0.06); text-align: center;">
-                                <div style="font-size: 0.72rem; color: var(--text-muted); font-weight: 700; text-transform: uppercase;">ENVANTER</div>
-                                <div id="stat-inventory" style="font-size: 1.4rem; font-weight: 800; color: #8b5cf6; margin-top: 4px;">0</div>
-                            </div>
-                            <div style="background: var(--bg-dark); padding: 14px; border-radius: 12px; border: 1px solid rgba(0,0,0,0.06); text-align: center;">
-                                <div style="font-size: 0.72rem; color: var(--text-muted); font-weight: 700; text-transform: uppercase;">ÖĞRENCİLER</div>
-                                <div id="stat-students" style="font-size: 1.4rem; font-weight: 800; color: #06b6d4; margin-top: 4px;">0</div>
-                            </div>
-                            <div style="background: var(--bg-dark); padding: 14px; border-radius: 12px; border: 1px solid rgba(0,0,0,0.06); text-align: center;">
-                                <div style="font-size: 0.72rem; color: var(--text-muted); font-weight: 700; text-transform: uppercase;">DEPOLAMA</div>
-                                <div id="stat-size" style="font-size: 1.4rem; font-weight: 800; color: #64748b; margin-top: 4px;">0 KB</div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Veri İşlemleri Paneli -->
-                    <div class="glass-card">
-                        <h3><i class="fa-solid fa-database"></i> Yerel Veritabanı ve Yedekleme İşlemleri</h3>
-                        <p style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 20px;">
-                            Verilerinizi dışarı aktarabilir, dosya seçerek içeri yükleyebilir, tam dolu örnek veri setini yükleyebilir veya sistemi sıfırlayabilirsiniz.
-                        </p>
-                        
-                        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px;">
-                            <!-- Kart 1: Dışa Aktar -->
-                            <div style="background: var(--bg-dark); padding: 16px; border-radius: 12px; border-left: 4px solid #3b82f6; display: flex; flex-direction: column; justify-content: space-between;">
-                                <div>
-                                    <h4 style="margin: 0 0 6px; font-size: 0.98rem; color: var(--text-main); display: flex; align-items: center; gap: 8px;">
-                                        <i class="fa-solid fa-download" style="color: #3b82f6;"></i> JSON Yedeği Al (Dışa Aktar)
-                                    </h4>
-                                    <p style="font-size: 0.82rem; color: var(--text-muted); margin-bottom: 14px;">
-                                        Tüm robot projelerini, görev panosunu, envanteri ve yarışmaları tek bir <code>.json</code> dosyası olarak bilgisayarınıza indirir.
-                                    </p>
-                                </div>
-                                <button class="btn-primary" id="btn-export-json" style="width: 100%; display: flex; justify-content: center; align-items: center; gap: 8px;">
-                                    <i class="fa-solid fa-download"></i> JSON Yedeği İndir
-                                </button>
-                            </div>
-
-                            <!-- Kart 2: İçe Aktar -->
-                            <div style="background: var(--bg-dark); padding: 16px; border-radius: 12px; border-left: 4px solid #10b981; display: flex; flex-direction: column; justify-content: space-between;">
-                                <div>
-                                    <h4 style="margin: 0 0 6px; font-size: 0.98rem; color: var(--text-main); display: flex; align-items: center; gap: 8px;">
-                                        <i class="fa-solid fa-upload" style="color: #10b981;"></i> Yedekten Yükle (İçe Aktar)
-                                    </h4>
-                                    <p style="font-size: 0.82rem; color: var(--text-muted); margin-bottom: 14px;">
-                                        Daha önce kaydettiğiniz veya paylaşılan bir <code>.json</code> yedeğini sisteme yükler ve anında aktif hale getirir.
-                                    </p>
-                                </div>
-                                <label class="btn-secondary" style="width: 100%; display: flex; justify-content: center; align-items: center; gap: 8px; cursor: pointer; text-align: center; margin: 0; box-sizing: border-box;">
-                                    <i class="fa-solid fa-upload"></i> Yedek Dosyası Seç (.json)
-                                    <input type="file" id="admin-file-import" accept=".json" style="display: none;">
-                                </label>
-                            </div>
-
-                            <!-- Kart 3: Örnek Veri Setini Yükle -->
-                            <div style="background: var(--bg-dark); padding: 16px; border-radius: 12px; border-left: 4px solid #f59e0b; display: flex; flex-direction: column; justify-content: space-between;">
-                                <div>
-                                    <h4 style="margin: 0 0 6px; font-size: 0.98rem; color: var(--text-main); display: flex; align-items: center; gap: 8px;">
-                                        <i class="fa-solid fa-box-open" style="color: #f59e0b;"></i> Örnek Veri Setini Yükle
-                                    </h4>
-                                    <p style="font-size: 0.82rem; color: var(--text-muted); margin-bottom: 14px;">
-                                        MEB Robot, TEKNOFEST, 8 adet robot projesi ve hazır görevleri içeren <code>ornek.json</code> veri setini sisteme yükler.
-                                    </p>
-                                </div>
-                                <button class="btn-glow" id="btn-load-demo" style="width: 100%; display: flex; justify-content: center; align-items: center; gap: 8px;">
-                                    <i class="fa-solid fa-wand-magic-sparkles"></i> Örnek Verileri Yükle
-                                </button>
-                            </div>
-
-                            <!-- Kart 4: Tüm Verileri Sıfırla (Boş Şablon) -->
-                            <div style="background: var(--bg-dark); padding: 16px; border-radius: 12px; border-left: 4px solid #ef4444; display: flex; flex-direction: column; justify-content: space-between;">
-                                <div>
-                                    <h4 style="margin: 0 0 6px; font-size: 0.98rem; color: #ef4444; display: flex; align-items: center; gap: 8px;">
-                                        <i class="fa-solid fa-trash-can" style="color: #ef4444;"></i> Sistemi Sıfırla (Boş Şablon)
-                                    </h4>
-                                    <p style="font-size: 0.82rem; color: var(--text-muted); margin-bottom: 14px;">
-                                        Tüm proje, görev, yarışma ve envanter verilerini temizleyerek sistemi tamamen boş bir şablon durumuna getirir.
-                                    </p>
-                                </div>
-                                <button class="btn-secondary" id="btn-reset-empty" style="width: 100%; display: flex; justify-content: center; align-items: center; gap: 8px; color: #ef4444; border-color: rgba(239,68,68,0.4); background: rgba(239,68,68,0.06);">
-                                    <i class="fa-solid fa-trash-can"></i> Tümünü Temizle (Boşalt)
-                                </button>
-                            </div>
-                        </div>
-                    </div>
-                </section>
-
-                <!-- SEKME 3: YARIŞMA ÇANTASI HAZIRLIK ŞABLONLARI -->
-                <section id="tab-cantahazirlik" class="tab-pane">
-                    <!-- Canlı Durum ve İlerleme Kartı -->
-                    <div class="glass-card" style="margin-bottom: 20px;">
-                        <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 12px; margin-bottom: 16px;">
-                            <div>
-                                <h3 style="margin: 0 0 6px;"><i class="fa-solid fa-suitcase-rolling" style="color: #f59e0b;"></i> Yarışma Çantası & Hazırlık Şablonu</h3>
-                                <p style="color: var(--text-muted); font-size: 0.88rem; margin: 0;">Turnuva sabahı atölyeden çıkarken eksiksiz hazırlık için dinamik kontrol çizelgesi.</p>
-                            </div>
-                            <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-                                <button class="btn-primary" id="btn-print-bag" style="font-size: 0.82rem; padding: 8px 14px; display: flex; align-items: center; gap: 6px;">
-                                    <i class="fa-solid fa-print"></i> 🖨️ A4 Yazdır / Çıktı Al
-                                </button>
-                                <button class="btn-secondary" id="btn-reset-bag" style="font-size: 0.82rem; padding: 8px 14px; display: flex; align-items: center; gap: 6px;">
-                                    <i class="fa-solid fa-rotate-left"></i> 🔄 Şablonu Sıfırla
-                                </button>
-                            </div>
-                        </div>
-
-                        <!-- İlerleme Çubuğu -->
-                        <div style="background: var(--bg-dark); padding: 14px 18px; border-radius: 12px; border: 1px solid rgba(0,0,0,0.06);">
-                            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
-                                <span style="font-size: 0.85rem; font-weight: 700; color: var(--text-main);">🎒 Çanta Hazırlık Durumu:</span>
-                                <span id="bag-progress-text" style="font-size: 0.95rem; font-weight: 800; color: #10b981;">0/0 Hazır (%0)</span>
-                            </div>
-                            <div style="width: 100%; height: 10px; background: rgba(0,0,0,0.08); border-radius: 6px; overflow: hidden;">
-                                <div id="bag-progress-bar" style="width: 0%; height: 100%; background: linear-gradient(90deg, #3b82f6, #10b981); transition: width 0.3s ease;"></div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Yeni Ekipman Ekleme Kartı -->
-                    <div class="glass-card" style="margin-bottom: 20px; padding: 16px 20px;">
-                        <h4 style="margin: 0 0 12px; font-size: 0.95rem; display: flex; align-items: center; gap: 8px; color: var(--text-main);">
-                            <i class="fa-solid fa-plus" style="color: #3b82f6;"></i> Çantaya Yeni Ekipman / Madde Ekle
-                        </h4>
-                        <div style="display: grid; grid-template-columns: 200px 1fr auto; gap: 10px;" id="bag-add-form">
-                            <select class="form-control" id="inp-bag-category" style="padding: 8px 12px;">
-                                <option value="⚡ Güç & Batarya">⚡ Güç & Batarya</option>
-                                <option value="🛠️ Mekanik & El Aletleri">🛠️ Mekanik & El Aletleri</option>
-                                <option value="💻 Elektronik & Lehim">💻 Elektronik & Lehim</option>
-                                <option value="📋 Resmi Evrak & Kurumsal">📋 Resmi Evrak & Kurumsal</option>
-                            </select>
-                            <input type="text" class="form-control" id="inp-bag-item" placeholder="Malzeme veya evrak adı (Örn: Yedek QTR Sensör, 3S LiPo...)" style="padding: 8px 12px;">
-                            <button class="btn-glow" id="btn-add-bag-item" style="padding: 8px 18px; white-space: nowrap;">
-                                <i class="fa-solid fa-plus"></i> Ekle
-                            </button>
-                        </div>
-                    </div>
-
-                    <!-- Kategorize Ekipman Listeleri Konteyneri -->
-                    <div id="bag-checklist-container" style="display: flex; flex-direction: column; gap: 16px;">
-                        <!-- JS Dinamik Kategoriler ve Maddeler Üretecek -->
-                    </div>
-                </section>
-
                 <!-- SEKME 4: GÜVENLİK & ŞİFRE AYARLARI -->
                 <section id="tab-kullanici" class="tab-pane">
                     <div class="glass-card" style="max-width: 500px;">
@@ -335,7 +179,6 @@
         Bildirim metni
     </div>
 
-    <script src="js/demo-data.js"></script>
     <script src="js/admin.js"></script>
 </body>
 </html>

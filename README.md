@@ -14,7 +14,7 @@
 ## 🌟 Öne Çıkan Özellikler
 
 ### 1. 🏆 Yarışma ve Kategori Yönetimi
-* **Çoklu Yarışma Desteği:** TEKNOFEST, MEB Uluslararası Robot Yarışması, Robokaratay, Teknosel ve TÜBİTAK 2204 araştırma projeleri şablonları.
+* **Çoklu Yarışma Desteği:** TEKNOFEST, MEB Uluslararası Robot Yarışması, Robokaratay, Teknosel ve TÜBİTAK 2204 için yarışma ve proje kaydı oluşturma.
 * **Kategori & Kurallar:** Çizgi izleyen, mini sumo, insansız hava araçları (İHA), yapay zeka ve serbest kategori için ön tanımlı gereksinim setleri.
 * **Kalan Süre Sayacı:** Yarışma başvuru, rapor teslim ve final tarihleri için anlık geri sayım.
 
@@ -33,9 +33,10 @@
 * **Bütçe & Harcama:** Sponsorluk, okul aile birliği veya takım bütçesi harcama kalemleri.
 
 ### 5. ⚙️ Admin ve Veri Yönetimi
-* **Gelişmiş Yönetim Paneli (`admin.html`):** Projeleri, takımları ve görevleri tek tıkla düzenleme, yedekleme ve dışa aktarma (JSON).
-* **Şablon Veri Desteği (`ornek.json`):** Hızlı başlangıç için hazır örnek robotik ve yazılım takımı verileri.
-* **NEXUS Kimlik Doğrulama:** `NexusAuth` ile merkezi güvenli tekli oturum açma (SSO) entegrasyonu.
+* **Malzeme Dolabı** envanter, proje tahsisleri, stok hareketleri, satın alma, kitler ve yarışma çantasını içerir.
+* **Veri ve Raporlar** JSON yedekleme, geri yükleme ve yazdırma işlemlerini içerir.
+* **Yerel çalışma** tarayıcıdaki `kovan` kaydını kullanır. Yerel envanter dosyası varsa `malzeme_listesi.xlsx` kaynaklı başlangıç envanteri de kullanılabilir.
+* **Bulut çalışması** tam sayfa Google girişi sunar ve ortak kayıtları Cloud Firestore’da saklar. Öğrenciler Gmail hesaplarıyla başvurur. Atölye sahibi başvuruları ve ekip erişimini Ayarlar üzerinden yönetir.
 
 ---
 
@@ -43,7 +44,7 @@
 
 * **Arayüz:** Modern Semantic HTML5, Vanilla CSS3 (Custom Properties / Design Tokens)
 * **Mantık:** Vanilla JavaScript (ES6+), Modüler DOM API
-* **Veri:** `localStorage` & Dinamik JSON Veri Şablonları
+* **Veri:** Yerel sürümde `kovan` tarayıcı kaydı, bulut sürümünde Cloud Firestore ve Firebase Authentication
 * **Tipografi:** Google Fonts (Inter)
 * **İkonografi:** FontAwesome 6 Free
 
@@ -75,7 +76,6 @@ kovan/
 ├── admin.html                     # Takım ve proje yönetim paneli
 ├── manifest.json                  # PWA uygulama tanımlayıcısı
 ├── CNAME                          # kovan.komutrotasi.com yönlendirmesi
-├── ornek.json                     # Başlangıç ve demo proje veri seti
 ├── pages/                         # Detaylı alt sayfalar
 │   ├── project-detail.html        # Proje teknik detay ve rapor sayfası
 │   └── weekly-project-detail.html # Haftalık sprint takip sayfası
@@ -83,16 +83,35 @@ kovan/
 ├── js/                            # Uygulama ve admin mantığı
 │   ├── app.js
 │   ├── admin.js
-│   └── demo-data.js
+│   └── data/                      # Kaynak envanter ve yerel veri yönetimi
 └── images/                        # Proje logoları ve simgeleri
 ```
+
+---
+
+## Firebase ile bulut yayını
+
+1. Yerel sürümde güncel kayıtların bulunduğu tarayıcıyı açın. **Veri ve Raporlar → Yedeği indir** ile JSON dosyasını alın.
+2. [Firebase Console](https://console.firebase.google.com/) üzerinden Kovan için bir proje ve web uygulaması oluşturun. Authentication bölümünde Google sağlayıcısını etkinleştirin. Firebase Authentication **Authorized domains** listesine test ve canlı alan adlarını ekleyin. Google sağlayıcısının OAuth 2.0 istemcisinde her alan adı için **Authorized redirect URIs** listesine `https://ALAN_ADI/__/auth/handler` adresini ekleyin. Cloud Firestore veritabanını oluşturun. [Firebase yönlendirme kurulumu](https://firebase.google.com/docs/auth/web/redirect-best-practices#proxy-requests)
+3. Firebase CLI ile `firebase deploy --only firestore --project PROJE_KIMLIGI` komutunu çalıştırın. Firestore Console’da `kovan/atolye/uyeler/<küçük-harfle-google-hesabı>` belgesine `role` adlı bir metin alanı ve `owner` değerini ekleyin. Üye belgesi için `kovan/atolye` belgesini elle oluşturmayın. İlk veri aktarımı o belgeyi başlatır.
+4. Firebase’in web uygulaması ayarlarını JSON olarak kaydedin ve `node bulut-yayini-hazirla.js firebase-web.json` komutunu çalıştırın. Girdi olarak web uygulamasının `apiKey`, `authDomain`, `projectId` ve `appId` alanlarını kullanın. **dist/kovan-bulut** çıktısını önce test adresinde yayınlayın. Cloudflare Pages paketindeki `_worker.js`, Firebase oturum uçlarını yayın alan adından sunar. Başka bir barındırma hizmeti kullanıyorsanız `/__/auth/` ve `/__/firebase/init.json` isteklerini aynı yolla `https://PROJE_KIMLIGI.firebaseapp.com` adresine ters vekille iletin veya Firebase Hosting’in oturum uçlarını kullanın. [Cloudflare Pages Worker kurulumu](https://developers.cloudflare.com/pages/functions/advanced-mode/)
+5. Sahip hesabıyla giriş yapın. **Veri ve Raporlar → İlk yedeği buluta aktar** ile güncel JSON yedeğini bir kez aktarın. Envanteri ve proje tahsislerini karşılaştırın. Ekip üyelerine **Ayarlar → Ekip erişimi** bölümünden Google hesabına göre görüntüleme veya yönetici yetkisi verin.
+
+Öğrenciler bir `@gmail.com` hesabıyla Google girişini tamamladıktan sonra **Öğrenci kaydını gönder** düğmesini kullanır. Firestore, doğrulanmış Gmail adresini ve başvuru zamanını saklar. Atölye sahibi **Ayarlar → Öğrenci Gmail kayıtları → Bekleyen kayıtları göster** üzerinden ekip erişimini onaylar. Onaylanan hesap mevcut ekip üyesi yetkisiyle envanteri ve projeleri görüntüleyebilir. Atölye öğrenci profilleri **Öğrenciler & Takım** bölümünden yönetilir. Yarışma takvimi giriş ekranından da açılabilir.
+
+Test adresinde aynı sekmede Google’a gidiş ve Kovan’a dönüşü, Gmail kaydının onay beklemesini, atölye sahibi onayından sonra ekip erişiminin açılmasını ve çıkışı doğrulayın. Ardından bağımsız paketi Kovan’ın canlı adresine alın. İlk veri aktarımı aynı Firestore projesinde daha önce tamamlandıysa canlı adreste tekrar aktarım yapmayın.
+
+## VS Code ve otomatik yayın
+
+VS Code’da **Görevler: Görev Çalıştır → GitHub’ı Güncelle** görevini açıp commit mesajını girin. Görev `main` dalındaki değişiklikleri denetler, commit oluşturur ve GitHub’a gönderir. İlk envanter dosyası, yerel analizler ve JSON yedekleri bilgisayarınızda kalır.
+
+GitHub Actions, `main` dalına her gönderimde Kovan’ı denetler ve yapılandırma varsa paketi `komutrotasi-kovan` Cloudflare Pages projesine yayımlar. GitHub Actions ayarlarında `KOVAN_FIREBASE_CONFIG` değişkenine Firebase web uygulamasının JSON ayarlarını, `CLOUDFLARE_ACCOUNT_ID` ve `CLOUDFLARE_API_TOKEN` sırlarına Cloudflare yayın bilgilerini ekleyin. Firebase web ayarları eklenene kadar akış yayın paketini örnek ayarlarla sınar. [Cloudflare Pages otomatik yayın kurulumu](https://developers.cloudflare.com/pages/how-to/use-direct-upload-with-continuous-integration/)
 
 ---
 
 ## 🌐 Canlı Yayın ve Bağlantılar
 
 * **Canlı Uygulama:** [kovan.komutrotasi.com](https://kovan.komutrotasi.com)
-* **Merkezi Portal:** [nexus.komutrotasi.com](https://nexus.komutrotasi.com)
 * **Geliştirici:** [Komut Rotası](https://github.com/komutrotasi)
 
 ---

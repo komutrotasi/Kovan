@@ -1,0 +1,106 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function hasGoogleAccount() {
+      return request.auth != null
+        && request.auth.token.firebase.sign_in_provider == 'google.com'
+        && request.auth.token.email_verified == true;
+    }
+
+    function role() {
+      return get(/databases/$(database)/documents/kovan/atolye/uyeler/$(request.auth.token.email.lower())).data.role;
+    }
+
+    function member() {
+      return hasGoogleAccount() && role() in ['viewer', 'admin', 'owner'];
+    }
+
+    function administrator() {
+      return hasGoogleAccount() && role() in ['admin', 'owner'];
+    }
+
+    function owner() {
+      return hasGoogleAccount() && role() == 'owner';
+    }
+
+    function teamList(kind) {
+      return kind in ['projects', 'inventory', 'competitions'];
+    }
+
+    function privateList(kind) {
+      return kind in [
+        'tasks', 'students', 'purchaseList', 'troubleshootList', 'testRuns',
+        'travelBagChecklist', 'materialKits', 'stockMovements'
+      ];
+    }
+
+    function validRow() {
+      let row = request.resource.data;
+      return row.keys().hasOnly(['payload', 'position'])
+        && row.payload is string && row.payload.size() <= 900000
+        && row.position is int && row.position >= 0;
+    }
+
+    function revisionChanged() {
+      let path = /databases/$(database)/documents/kovan/atolye;
+      return getAfter(path).data.revision == (exists(path) ? get(path).data.revision + 1 : 1);
+    }
+
+    function validMovement() {
+      let path = /databases/$(database)/documents/kovan/atolye;
+      let row = request.resource.data;
+      return row.payload is string && row.payload.size() <= 900000
+        && row.position is int && row.position >= 0
+        && (exists(path)
+          ? row.keys().hasOnly(['payload', 'position', 'recordedAt', 'actor'])
+            && row.recordedAt == request.time && row.actor == request.auth.token.email.lower()
+          : row.keys().hasOnly(['payload', 'position']));
+    }
+
+    match /kovan/atolye {
+      allow get: if member();
+      allow create, update: if administrator()
+        && request.resource.data.keys().hasOnly(['revision', 'initialized'])
+        && request.resource.data.revision is int
+        && request.resource.data.revision > 0
+        && request.resource.data.initialized == true
+        && (resource == null
+          ? request.resource.data.revision == 1
+          : request.resource.data.revision == resource.data.revision + 1);
+
+      match /uyeler/{email} {
+        allow get: if hasGoogleAccount() && (email == request.auth.token.email.lower() || owner());
+        allow list: if owner();
+        allow create, update: if owner()
+          && request.resource.data.keys().hasOnly(['role'])
+          && request.resource.data.role in ['viewer', 'admin']
+          && (resource == null || resource.data.role != 'owner');
+        allow delete: if owner() && resource.data.role != 'owner';
+      }
+
+      match /ogrenciKayitlari/{uid} {
+        allow get: if owner() || (hasGoogleAccount() && request.auth.uid == uid);
+        allow list: if owner();
+        allow create: if hasGoogleAccount()
+          && request.auth.uid == uid
+          && request.auth.token.email.lower().matches('[^@/ ]+@gmail[.]com')
+          && !exists(/databases/$(database)/documents/kovan/atolye/uyeler/$(request.auth.token.email.lower()))
+          && request.resource.data.keys().hasOnly(['email', 'createdAt'])
+          && request.resource.data.email == request.auth.token.email.lower()
+          && request.resource.data.createdAt == request.time;
+        allow delete: if owner()
+          && getAfter(/databases/$(database)/documents/kovan/atolye/uyeler/$(resource.data.email)).data.role
+            in ['viewer', 'admin', 'owner'];
+      }
+
+      match /veri/{kind}/kayitlar/{id} {
+        allow read: if (teamList(kind) && member()) || (privateList(kind) && administrator());
+        allow create, update: if kind != 'stockMovements'
+          && (teamList(kind) || privateList(kind)) && administrator() && validRow() && revisionChanged();
+        allow delete: if kind != 'stockMovements'
+          && (teamList(kind) || privateList(kind)) && administrator() && revisionChanged();
+        allow create: if kind == 'stockMovements' && administrator() && validMovement() && revisionChanged();
+      }
+    }
+  }
+}

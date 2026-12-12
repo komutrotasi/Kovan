@@ -1,0 +1,6 @@
+{
+  "indexes": [],
+  "fieldOverrides": [
+    { "collectionGroup": "kayitlar", "fieldPath": "payload", "indexes": [] }
+  ]
+}

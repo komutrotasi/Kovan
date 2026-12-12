@@ -3,6 +3,14 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <script src="../js/kovan-bulut-ayar.js"></script>
+  <script>
+    if (window.KovanFirebaseConfig) {
+      const projectId = new URLSearchParams(window.location.search).get('id') ?? '';
+      document.documentElement.hidden = true;
+      window.location.replace(`../index.html?proje=${encodeURIComponent(projectId)}#proje`);
+    }
+  </script>
   <title>Proje Çalışma Sayfası | Kovan</title>
   <link rel="shortcut icon" href="../favicon.ico" type="image/x-icon">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -67,7 +75,7 @@
 
       <div class="header-actions">
         <a href="../index.html" class="btn btn-sm btn-secondary">← Ana Panoya Dön</a>
-        <button class="btn btn-sm btn-primary" onclick="window.print()">🖨️ Proje Raporunu Yazdır</button>
+        <a class="btn btn-sm btn-primary" id="project-report-link" href="../index.html#veri-ve-raporlar">Veri ve Raporlar</a>
       </div>
     </div>
   </header>
@@ -129,38 +137,6 @@
         <div class="modal-footer">
           <button type="button" class="btn btn-secondary" onclick="closeModals()">İptal</button>
           <button type="submit" class="btn btn-primary">Kaydet</button>
-        </div>
-      </form>
-    </div>
-  </div>
-
-  <!-- MODAL: MALZEME LISTESI (BOM) DÜZENLEME (ADMIN ONLY) -->
-  <div class="modal-backdrop" id="modal-edit-bom">
-    <div class="modal-card">
-      <div class="modal-header">
-        <h3 class="modal-title">📦 Donanım & Malzeme Ekle / Düzenle</h3>
-        <button class="modal-close" onclick="closeModals()">&times;</button>
-      </div>
-      <form onsubmit="saveBomItemFromModal(event)">
-        <div class="modal-body">
-          <div class="form-group">
-            <label>📦 Atölye Envanterinden Malzeme Seç</label>
-            <select class="form-control" id="bom-inventory-select" onchange="onSelectInventoryItem(this.value)">
-              <!-- Populated via JS -->
-            </select>
-          </div>
-          <div class="form-group">
-            <label>Parça / Donanım Adı *</label>
-            <input type="text" class="form-control" id="bom-name" placeholder="Örn: STM32F401 BlackPill Geliştirme Kartı" required>
-          </div>
-          <div class="form-group">
-            <label>Miktar (Adet) * <span id="bom-stock-hint" style="font-size: 0.78rem; color: var(--accent-cyan); font-weight: 700;"></span></label>
-            <input type="number" class="form-control" id="bom-qty" min="1" value="1" required>
-          </div>
-        </div>
-        <div class="modal-footer">
-          <button type="button" class="btn btn-secondary" onclick="closeModals()">İptal</button>
-          <button type="submit" class="btn btn-primary">Envanterden Düş ve Kaydet</button>
         </div>
       </form>
     </div>
@@ -248,28 +224,31 @@
     </div>
   </div>
 
-  <script src="../js/data/projects-data.js"></script>
-  <script src="../js/demo-data.js"></script>
+  <script>
+    if (!window.KovanFirebaseConfig) document.write('<script src="../js/data/envanter-verileri.js"><\/script>');
+  </script>
+  <script src="../js/data/kovan-veri.js"></script>
   <script>
     function initAdmin() {
-      const isAdmin = localStorage.getItem('atolye_pro_is_admin') === 'true';
+      const isAdmin = sessionStorage.getItem('kovan_admin_auth') === 'true' || sessionStorage.getItem('atolye_pro_is_admin') === 'true';
       if (isAdmin) document.body.classList.add('is-admin');
     }
     initAdmin();
 
     function getStoredData() {
-      const saved = localStorage.getItem('atolye_pro_store_v9') || localStorage.getItem('atolye_pro_store_v8') || localStorage.getItem('atolye_pro_store_v7');
-      if (saved) {
-        try {
-          const parsed = JSON.parse(saved);
-          if (parsed && parsed.projects) return parsed;
-        } catch(e) {}
-      }
-      return typeof INITIAL_DEMO_DATA !== 'undefined' ? INITIAL_DEMO_DATA : { projects: [], tasks: [], competitions: [], inventory: [], students: [] };
+      if (window.KovanFirebaseConfig) return KovanData.empty();
+      return KovanData.load(localStorage);
     }
 
-    function saveStoredData(data) {
-      localStorage.setItem('atolye_pro_store_v9', JSON.stringify(data));
+    function saveStoredData(changes) {
+      const latest = getStoredData();
+      const saved = latest.projects.find(item => item.id === project.id);
+      if (!saved) return false;
+      Object.assign(saved, changes);
+      localStorage.setItem(KovanData.key, JSON.stringify(latest));
+      project = saved;
+      appData = latest;
+      return true;
     }
 
     function formatDateTR(dateStr) {
@@ -289,13 +268,15 @@
         .replace(/'/g, '&#039;');
     }
 
-    const appData = getStoredData();
+    let appData = getStoredData();
     const urlParams = new URLSearchParams(window.location.search);
-    let projectId = urlParams.get('id') || (appData.projects && appData.projects.length > 0 ? appData.projects[0].id : null);
+    const projectId = urlParams.get('id');
+    let project = projectId ? appData.projects.find(item => item.id === projectId) : appData.projects[0];
 
-    let project = (appData.projects && appData.projects.length > 0) 
-      ? (appData.projects.find(p => p.id === projectId) || appData.projects[0])
-      : null;
+    if (project) {
+      document.getElementById('project-report-link').href =
+        `../index.html?proje=${encodeURIComponent(project.id)}#veri-ve-raporlar`;
+    }
 
     if (!project) {
       document.addEventListener('DOMContentLoaded', () => {
@@ -308,28 +289,18 @@
               <p style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 24px; line-height: 1.5;">Sistem şu anda boş şablon durumundadır veya seçilen proje kaydı mevcut değildir.</p>
               <div style="display: flex; gap: 12px; justify-content: center; flex-wrap: wrap;">
                 <a href="../index.html" class="btn btn-primary">🏠 Ana Sayfaya Dön</a>
-                <a href="../admin.html" class="btn btn-secondary">💾 Yönetim Paneli & Örnek Veri</a>
+                <a href="../admin.html" class="btn btn-secondary">💾 Yönetim Paneli</a>
               </div>
             </div>
           `;
         }
       });
-    } else {
-      const defaultCode = `// ${project.title} - Ana Algoritma ve Sensör Kodu\n#include <Arduino.h>\n\nvoid setup() {\n  Serial.begin(115200);\n  pinMode(LED_BUILTIN, OUTPUT);\n  Serial.println("${project.title} Başlatıldı!");\n}\n\nvoid loop() {\n  digitalWrite(LED_BUILTIN, HIGH);\n  delay(500);\n  digitalWrite(LED_BUILTIN, LOW);\n  delay(500);\n}`;
-
-      const defaultDevLogs = [
-        { date: '2026-04-10', title: 'Şasi Montajı ve Motor Testleri', desc: '3D yazıcıdan basılan ana şasi üzerine motorlar monte edildi. Voltaj değerleri test edildi.' },
-        { date: '2026-04-02', title: 'Sensör Dizilimi & Pin Bağlantıları', desc: 'Mikrokontrolcü bağlantı şeması çizildi. Sensör okuma süreleri optimize edildi.' },
-        { date: '2026-03-18', title: 'Yarışma Şartnamesi İncelemesi', desc: 'Yarışma kuralları incelendi ve Ön Tasarım Raporu taslağı hazırlandı.' }
-      ];
-
-      if (!project.code) project.code = defaultCode;
-      if (!project.devLogs || project.devLogs.length === 0) project.devLogs = defaultDevLogs;
-      if (!project.assignedComponents) project.assignedComponents = [];
     }
 
     function renderWorkspace() {
-      const comp = appData.competitions.find(c => c.id === project.competitionId);
+      project.devLogs ??= [];
+      project.assignedComponents ??= [];
+      const events = KovanData.projectEvents(project, appData.competitions);
       const tasks = appData.tasks.filter(t => t.projectId === project.id);
       const students = appData.students.filter(s => project.assignedStudents && project.assignedStudents.includes(s.id));
 
@@ -341,21 +312,22 @@
             <div>
               <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 8px;">
                 <span class="badge-status status-${escapeHtml(project.status)}">
-                  ${project.status === 'idea' ? '💡 Fikir' : project.status === 'design' ? '✏️ Tasarım' : project.status === 'building' ? '🛠️ Montaj' : project.status === 'coding' ? '💻 Kodlama' : project.status === 'testing' ? '🔍 Test' : '🏆 Hazır!'}
+                  ${project.status === 'idea' ? '💡 Fikir' : project.status === 'design' ? '✏️ Tasarım' : project.status === 'building' ? '🛠️ Montaj' : project.status === 'coding' ? '💻 Kodlama' : project.status === 'testing' ? '🔍 Test' : project.status === 'ready' ? '🏆 Hazır!' : 'Durum belirtilmedi'}
                 </span>
                 <span style="font-size: 0.85rem; color: var(--text-muted); font-weight: 600;">ID: ${escapeHtml(project.id)}</span>
               </div>
               <h1 style="font-size: 2.2rem; font-weight: 800; color: var(--text-main); margin-bottom: 6px;">${escapeHtml(project.title)}</h1>
               <p style="color: var(--text-muted); font-size: 0.95rem; font-weight: 500;">
-                🏆 Hedef Yarışma: <strong style="color: var(--text-main);">${comp ? escapeHtml(comp.title) : 'Genel Proje'}</strong> | Kategori: <strong style="color: var(--text-main);">${escapeHtml(project.category)}</strong>
+                Yarışma ve sergiler <strong style="color: var(--text-main);">${escapeHtml(events.map(item => item.title).join(', ') || 'Atanmamış')}</strong>
+                ${project.category ? `· Kategori <strong style="color: var(--text-main);">${escapeHtml(project.category)}</strong>` : ''}
               </p>
             </div>
 
             <div style="text-align: right; background: var(--bg-card-inner); padding: 14px 22px; border-radius: var(--radius-md); border: 1px solid var(--border-color);">
               <div style="font-size: 0.78rem; color: var(--text-muted); font-weight: 700; text-transform: uppercase;">PROJE TAMAMLANMA ORANI</div>
-              <div style="font-size: 2.2rem; font-weight: 800; color: var(--accent-cyan);">%${escapeHtml(project.progress)}</div>
+              <div style="font-size: 2.2rem; font-weight: 800; color: var(--accent-cyan);">${Number.isFinite(project.progress) ? "%" + project.progress : "—"}</div>
               <div class="progress-bar-bg" style="width: 150px; margin-top: 6px;">
-                <div class="progress-bar-fill" style="width: ${escapeHtml(project.progress)}%;"></div>
+                <div class="progress-bar-fill" style="width: ${Number.isFinite(project.progress) ? project.progress : 0}%;"></div>
               </div>
             </div>
           </div>
@@ -399,7 +371,7 @@
               <h3 style="font-size: 1.2rem; font-weight: 800; color: var(--text-main); display: flex; align-items: center; gap: 8px;">
                 📦 Donanım & Malzeme Listesi (BOM)
               </h3>
-              <button class="btn btn-sm btn-primary admin-only" onclick="openEditBomModal()">+ Malzeme Ekle (Envanterden)</button>
+              <a class="btn btn-sm btn-secondary admin-only" href="../index.html?proje=${encodeURIComponent(project.id)}#malzeme-dolabi">Malzeme Dolabında yönet</a>
             </div>
             <div class="inventory-table-container">
               <table class="table bom-table">
@@ -407,17 +379,16 @@
                   <tr>
                     <th>PARÇA / DONANIM ADI</th>
                     <th>MİKTAR</th>
-                    <th>İŞLEM</th>
+                    <th>ENVANTER</th>
                   </tr>
                 </thead>
                 <tbody>
                   ${project.assignedComponents && project.assignedComponents.length > 0 ? project.assignedComponents.map((c, idx) => `
                     <tr>
-                      <td style="font-weight: 700; color: var(--text-main);">${c.name}</td>
+                      <td style="font-weight: 700; color: var(--text-main);">${escapeHtml(c.name)}${c.source?.uncertain?.length ? ' · Kontrol edin' : ''}</td>
                       <td><strong style="color: var(--accent-cyan); font-size: 0.95rem;">${c.qty} Adet</strong></td>
-                      <td>
-                        <button class="btn btn-sm btn-danger admin-only" style="padding: 2px 8px; font-size: 0.75rem;" onclick="deleteBomItem(${idx})">Sil</button>
-                      </td>
+                      <td>${KovanData.componentInventories(appData.inventory, c)
+                        .map(item => escapeHtml(item.name + (item.model ? ' · ' + item.model : ''))).join(' + ') || 'Envanter eşleştirmesi bekliyor.'}</td>
                     </tr>
                   `).join('') : `
                     <tr><td colspan="3" style="text-align:center; color:var(--text-muted);">Malzeme eklenmedi.</td></tr>
@@ -461,7 +432,7 @@
             <h3 style="font-size: 1.2rem; font-weight: 800; color: var(--text-main);">💻 Proje Kodları & Algoritma</h3>
             <button class="btn btn-sm btn-primary admin-only" onclick="openEditCodeModal()">✏️ Kodları Düzenle</button>
           </div>
-          <pre style="background: #0f172a; color: #38bdf8; padding: 16px; border-radius: var(--radius-md); border: 1px solid var(--border-color); font-family: monospace; font-size: 0.88rem; overflow-x: auto; max-height: 400px; line-height: 1.5;"><code>${project.code}</code></pre>
+          <pre style="background: #0f172a; color: #38bdf8; padding: 16px; border-radius: var(--radius-md); border: 1px solid var(--border-color); font-family: monospace; font-size: 0.88rem; overflow-x: auto; max-height: 400px; line-height: 1.5;"><code>${escapeHtml(project.code ?? project.codeSnippet ?? '')}</code></pre>
         </div>
 
         <!-- 5. DEVLOG TIMELINE -->
@@ -471,7 +442,7 @@
             <button class="btn btn-sm btn-primary admin-only" onclick="openAddDevlogModal()">+ Yeni Günlük Kaydı Ekle</button>
           </div>
           <div class="devlog-timeline">
-            ${project.devLogs.map((log, idx) => `
+            ${(project.devLogs ?? []).map((log, idx) => `
               <div class="devlog-item">
                 <div style="display: flex; justify-content: space-between; align-items: flex-start;">
                   <div style="font-size: 0.78rem; color: var(--accent-cyan); font-weight: 800;">📅 ${formatDateTR(log.date)}</div>
@@ -499,7 +470,7 @@
       e.preventDefault();
       const newCode = document.getElementById('code-editor-input').value;
       project.code = newCode;
-      saveStoredData(appData);
+      saveStoredData({ code: project.code });
       closeModals();
       renderWorkspace();
     }
@@ -537,86 +508,9 @@
         project.devLogs.unshift({ date, title, desc });
       }
 
-      saveStoredData(appData);
+      saveStoredData({ devLogs: project.devLogs });
       closeModals();
       renderWorkspace();
-    }
-
-    function openEditBomModal() {
-      const selectEl = document.getElementById('bom-inventory-select');
-      const invItems = appData.inventory || [];
-
-      selectEl.innerHTML = '<option value="">-- Atölye Envanterinden Seçin veya Manuel Yazın --</option>' +
-        invItems.map(item => {
-          const rem = item.totalStock - item.usedStock;
-          return `<option value="${item.id}" ${rem <= 0 ? 'disabled' : ''}>${item.name} (${item.category} - Kalan: ${rem} ${item.unit})</option>`;
-        }).join('');
-
-      document.getElementById('bom-name').value = '';
-      document.getElementById('bom-qty').value = 1;
-      document.getElementById('bom-stock-hint').textContent = '';
-      document.getElementById('modal-edit-bom').classList.add('active');
-    }
-
-    function onSelectInventoryItem(invId) {
-      if (!invId) return;
-      const item = appData.inventory.find(i => i.id === invId);
-      if (item) {
-        const rem = item.totalStock - item.usedStock;
-        document.getElementById('bom-name').value = item.name;
-        document.getElementById('bom-qty').max = rem;
-        document.getElementById('bom-stock-hint').textContent = `(Envanterdeki Kalan Stok: ${rem} ${item.unit})`;
-      }
-    }
-
-    function saveBomItemFromModal(e) {
-      e.preventDefault();
-      const name = document.getElementById('bom-name').value.trim();
-      const qty = parseInt(document.getElementById('bom-qty').value) || 1;
-
-      // Malzemeyi Envanter verisinde bul ve kullanılan stoğu artır
-      const invItem = appData.inventory.find(i => i.name.toLowerCase().trim() === name.toLowerCase().trim());
-      if (invItem) {
-        invItem.usedStock = (invItem.usedStock || 0) + qty;
-      }
-
-      // Projeye malzeme ekle: Eğer bu isimde malzeme projede zaten varsa miktarını artır!
-      const existingComp = project.assignedComponents.find(c => c.name.toLowerCase().trim() === name.toLowerCase().trim());
-      let totalProjectQty = qty;
-      if (existingComp) {
-        existingComp.qty += qty;
-        totalProjectQty = existingComp.qty;
-      } else {
-        project.assignedComponents.push({ name, qty });
-      }
-
-      if (invItem) {
-        if (!invItem.assignedProjects) invItem.assignedProjects = [];
-        invItem.assignedProjects = invItem.assignedProjects.filter(p => !p.includes(project.title));
-        invItem.assignedProjects.push(`${project.title} (${totalProjectQty} ${invItem.unit})`);
-      }
-
-      saveStoredData(appData);
-      closeModals();
-      renderWorkspace();
-    }
-
-    function deleteBomItem(idx) {
-      if (confirm('Bu malzemeyi listeden çıkarmak istediğinize emin misiniz? (Envanter stoğu geri düşülecektir)')) {
-        const comp = project.assignedComponents[idx];
-        if (comp) {
-          const invItem = appData.inventory.find(i => i.name.toLowerCase().trim() === comp.name.toLowerCase().trim());
-          if (invItem) {
-            invItem.usedStock = Math.max(0, (invItem.usedStock || 0) - comp.qty);
-            if (invItem.assignedProjects) {
-              invItem.assignedProjects = invItem.assignedProjects.filter(p => !p.includes(project.title));
-            }
-          }
-        }
-        project.assignedComponents.splice(idx, 1);
-        saveStoredData(appData);
-        renderWorkspace();
-      }
     }
 
     function openEditTeamModal() {
@@ -642,7 +536,7 @@
       project.captain = captain;
       project.assignedStudents = selectedStuds;
 
-      saveStoredData(appData);
+      saveStoredData({ captain: project.captain, assignedStudents: project.assignedStudents });
       closeModals();
       renderWorkspace();
     }
@@ -676,21 +570,26 @@
         dueDate
       };
 
-      appData.tasks.push(newTask);
-      saveStoredData(appData);
+      const latest = getStoredData();
+      if (!latest.projects.some(item => item.id === project.id)) return;
+      latest.tasks.push(newTask);
+      localStorage.setItem(KovanData.key, JSON.stringify(latest));
+      appData = latest;
       closeModals();
       renderWorkspace();
     }
 
     function deleteProjectTask(taskId) {
       if (confirm('Bu görevi silmek istediğinize emin misiniz?')) {
-        appData.tasks = appData.tasks.filter(t => t.id !== taskId);
-        saveStoredData(appData);
+        const latest = getStoredData();
+        latest.tasks = latest.tasks.filter(task => task.id !== taskId);
+        localStorage.setItem(KovanData.key, JSON.stringify(latest));
+        appData = latest;
         renderWorkspace();
       }
     }
 
-    renderWorkspace();
+    if (project) renderWorkspace();
   </script>
 </body>
 </html>

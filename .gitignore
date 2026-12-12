@@ -20,4 +20,15 @@ desktop.ini
 node_modules/
 dist/
 .env
-.env.local
+.env.*
+!.env.example
+
+# Yerel yayın araçları ve atölye verileri
+/.firebase/
+/.wrangler/
+/firebase-web*.json
+/*firebase-adminsdk*.json
+/kovan-yedek*.json
+/malzeme_listesi.xlsx
+/js/data/envanter-verileri.js
+/KOVAN-ANALIZ-*.md

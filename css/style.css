@@ -108,6 +108,72 @@ body {
   transition: background-color 0.25s ease, color 0.25s ease;
 }
 
+.cloud-access-screen,
+.kovan-oturum-ekrani .kovan-uygulama,
+.cloud-access-screen [hidden] {
+  display: none;
+}
+
+.kovan-oturum-ekrani .cloud-access-screen {
+  display: grid;
+  min-height: 100vh;
+  min-height: 100dvh;
+  place-items: center;
+  padding: clamp(16px, 5vw, 48px);
+  background: var(--hero-bg);
+}
+
+.cloud-access-card {
+  display: grid;
+  gap: 16px;
+  width: min(100%, 440px);
+  padding: clamp(20px, 6vw, 40px);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+  background: var(--bg-card);
+  box-shadow: var(--shadow-md);
+}
+
+.cloud-access-card h1 {
+  font-size: clamp(1.5rem, 5vw, 2rem);
+  line-height: 1.2;
+}
+
+.cloud-access-card .brand-icon {
+  flex: none;
+}
+
+.cloud-access-card .brand-subtitle {
+  white-space: normal !important;
+}
+
+.cloud-access-card p {
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.cloud-access-actions {
+  display: grid;
+  gap: 10px;
+}
+
+.cloud-access-actions .btn {
+  justify-content: center;
+  min-height: 44px;
+}
+
+.cloud-access-calendar {
+  justify-self: start;
+  min-height: 44px;
+  border: 0;
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  text-align: start;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
 /* Custom Scrollbar */
 ::-webkit-scrollbar {
   width: 8px;
@@ -2527,4 +2593,481 @@ body.is-admin div.admin-only, body.is-admin button.sidebar-link.admin-only, body
   0% { background-position: 0% 50%; }
   50% { background-position: 100% 50%; }
   100% { background-position: 0% 50%; }
+}
+
+/* Yarışma takvimleri */
+.calendar-heading {
+  margin-bottom: 18px;
+}
+
+.calendar-heading h1 {
+  font-size: clamp(1.45rem, 3vw, 2rem);
+  line-height: 1.2;
+}
+
+.calendar-verified,
+.calendar-note,
+.calendar-empty,
+.calendar-notice p,
+.calendar-references p {
+  color: var(--text-muted);
+  font-size: 0.9rem;
+}
+
+.calendar-verified {
+  margin-top: 6px;
+}
+
+.calendar-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+  margin-bottom: 20px;
+}
+
+.calendar-filter {
+  display: grid;
+  flex: 0 1 320px;
+  min-width: 0;
+  gap: 5px;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.calendar-filter[hidden] {
+  display: none;
+}
+
+.calendar-filter select {
+  width: 100%;
+  min-width: 0;
+}
+
+.calendar-output {
+  display: grid;
+  gap: 20px;
+}
+
+.calendar-notices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(270px, 100%), 1fr));
+  gap: 12px;
+}
+
+.calendar-notice,
+.calendar-card,
+.calendar-archive,
+.calendar-references {
+  min-width: 0;
+  padding: 14px 16px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+}
+
+.calendar-notice {
+  border-inline-start: 3px solid var(--accent-amber);
+}
+
+.calendar-notice h2,
+.calendar-section h2,
+.calendar-archive summary {
+  font-size: 1rem;
+  font-weight: 800;
+}
+
+.calendar-notice p,
+.calendar-empty {
+  margin: 6px 0;
+}
+
+.calendar-timeline {
+  --calendar-date-width: clamp(135px, 22%, 220px);
+  --calendar-line-offset: 13px;
+  position: relative;
+  display: grid;
+  gap: 12px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.calendar-timeline::before,
+.calendar-point::before {
+  position: absolute;
+  inset-inline-start: calc(var(--calendar-date-width) + var(--calendar-line-offset));
+  content: "";
+}
+
+.calendar-timeline::before {
+  inset-block: 19px 20px;
+  width: 2px;
+  background: var(--border-color);
+}
+
+.calendar-point {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--calendar-date-width) minmax(0, 1fr);
+  gap: 26px;
+}
+
+.calendar-point::before {
+  inset-block-start: 19px;
+  width: 10px;
+  height: 10px;
+  transform: translateX(-4px);
+  border: 2px solid var(--bg-dark);
+  border-radius: 50%;
+  background: var(--primary);
+}
+
+.calendar-date {
+  padding-top: 12px;
+  color: var(--text-main);
+  font-size: 0.94rem;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+
+.calendar-hours {
+  display: block;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.calendar-event-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  margin-bottom: 6px;
+  font-size: 0.8rem;
+}
+
+.calendar-program,
+.calendar-kind {
+  font-weight: 750;
+}
+
+.calendar-program {
+  color: var(--primary);
+}
+
+.calendar-kind {
+  padding: 1px 8px;
+  background: var(--bg-card-inner);
+  border-radius: var(--radius-full);
+}
+
+.calendar-scope,
+.calendar-location {
+  color: var(--text-muted);
+}
+
+.calendar-card h3 {
+  margin: 0 0 4px;
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.calendar-location {
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.calendar-card .calendar-source {
+  display: inline-block;
+  margin-top: 7px;
+}
+
+.calendar-source {
+  color: var(--primary);
+  font-size: 0.85rem;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.calendar-source:focus-visible,
+.calendar-archive summary:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 3px;
+}
+
+.calendar-archive summary {
+  cursor: pointer;
+}
+
+#calendar-competition-management {
+  margin-top: 20px;
+}
+
+#calendar-competition-content {
+  margin-top: 12px;
+}
+
+.calendar-references,
+.calendar-reference-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 14px;
+}
+
+.calendar-reference-group {
+  align-items: baseline;
+  flex-basis: 100%;
+  font-size: 0.85rem;
+}
+
+.calendar-references {
+  gap: 10px;
+}
+
+@media (max-width: 620px) {
+  .calendar-filter {
+    flex: 1 1 225px;
+  }
+
+  .calendar-timeline {
+    --calendar-date-width: 0px;
+    --calendar-line-offset: 5px;
+  }
+
+  .calendar-point {
+    grid-template-columns: minmax(0, 1fr);
+    padding-inline-start: 18px;
+    gap: 6px;
+  }
+
+  .calendar-point::before {
+    inset-block-start: 7px;
+  }
+
+  .calendar-timeline::before {
+    inset-block-start: 7px;
+  }
+
+  .calendar-date {
+    padding-top: 0;
+  }
+}
+
+/* Malzeme Dolabı, araçlar ve raporlar */
+.section-switcher,
+.section-toolbar,
+.inline-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.section-switcher {
+  margin: 12px 0 18px;
+}
+
+.section-switcher button {
+  padding: 7px 12px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  background: var(--bg-card);
+  color: var(--text-main);
+  font: inherit;
+  cursor: pointer;
+}
+
+.section-switcher button[aria-pressed="true"] {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+}
+
+.section-switcher button:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.section-toolbar {
+  margin-bottom: 14px;
+}
+
+.section-toolbar h2,
+.report-layout h2 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.section-toolbar label,
+.compact-editor label {
+  display: grid;
+  gap: 4px;
+  min-width: min(190px, 100%);
+  color: var(--text-muted);
+  font-size: 0.9rem;
+}
+
+.section-toolbar label[hidden],
+[data-cabinet-panel][hidden],
+#tab-tools [hidden],
+#stock-item-field[hidden] {
+  display: none;
+}
+
+.section-toolbar:has(label) {
+  align-items: end;
+}
+
+.compact-list,
+.compact-editor,
+.report-layout {
+  display: grid;
+  gap: 12px;
+}
+
+.compact-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 10px;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.compact-row .inline-actions {
+  margin-top: 6px;
+}
+
+.compact-editor {
+  margin-bottom: 16px;
+}
+
+.kit-part-fields {
+  display: grid;
+  grid-template-columns: minmax(100px, 1fr) 80px auto;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.kit-part-fields input {
+  min-width: 0;
+  width: 100%;
+}
+
+.material-kit-list {
+  margin: 10px 0;
+  padding-inline-start: 20px;
+}
+
+.report-layout h2,
+.report-preview h3,
+.report-preview p {
+  margin-bottom: 8px;
+}
+
+.report-preview {
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+}
+
+.report-maintenance {
+  margin-top: 12px;
+}
+
+.report-maintenance[open] .inline-actions {
+  margin-top: 8px;
+}
+
+.report-table-wrap {
+  overflow-x: auto;
+  margin: 8px 0 14px;
+}
+
+.report-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.88rem;
+}
+
+.report-table th,
+.report-table td {
+  padding: 7px 8px;
+  border: 1px solid var(--border-color);
+  text-align: start;
+  vertical-align: top;
+}
+
+.report-table th {
+  background: var(--bg-card-inner);
+}
+
+.project-events {
+  min-width: 0;
+  padding: 8px 12px 12px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+}
+
+.project-events legend {
+  padding-inline: 5px;
+  font-weight: 700;
+}
+
+.project-events-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr));
+  gap: 2px 12px;
+}
+
+.project-events .project-event-option {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding-block: 6px;
+  cursor: pointer;
+}
+
+.project-event-option input {
+  flex: none;
+}
+
+.project-result-count {
+  color: var(--text-muted);
+  margin-bottom: 12px;
+  font-size: 0.85rem;
+}
+
+.project-title-link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.project-title-link:hover {
+  text-decoration: underline;
+}
+
+.project-event-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+}
+
+.project-event-tags li {
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  padding: 2px 6px;
+  color: var(--text-main);
+  font-size: 0.75rem;
 }

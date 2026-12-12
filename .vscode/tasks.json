@@ -1,0 +1,23 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "GitHub’ı Güncelle",
+      "type": "process",
+      "command": "node",
+      "args": ["github-guncelle.js", "${input:kovanCommitMesaji}"],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": []
+    }
+  ],
+  "inputs": [
+    {
+      "id": "kovanCommitMesaji",
+      "type": "promptString",
+      "description": "Kovan commit mesajı",
+      "default": "Kovan güncellemesi"
+    }
+  ]
+}
