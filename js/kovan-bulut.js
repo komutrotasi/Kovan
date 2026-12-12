@@ -3,6 +3,8 @@
   if (!config) return;
 
   const SDK_URL = 'https://www.gstatic.com/firebasejs/13.4.0/';
+  const studentNoticeVersion = 'ogrenci-v1';
+  const studentRegistrationEnabled = window.KovanStudentRegistrationEnabled === true;
   const teamLists = ['projects', 'inventory', 'competitions'];
   const roles = ['viewer', 'admin', 'owner'];
   const encoder = new TextEncoder();
@@ -61,7 +63,7 @@
       const verified = Boolean(user?.email && user.emailVerified);
       onAccess(user, null, verified);
       if (!verified) return;
-      const accessError = () => onAccess(user, null, false, false, true);
+      const accessError = () => onAccess(user, null, false, null, true);
       stopRole = store.onSnapshot(store.doc(root, 'uyeler', user.email.toLowerCase()), { includeMetadataChanges: true }, snap => {
         if (snap.metadata.fromCache || snap.metadata.hasPendingWrites) return;
         stopRegistration?.();
@@ -78,7 +80,7 @@
           onAccess(user, null, true);
           stopRegistration = store.onSnapshot(store.doc(root, 'ogrenciKayitlari', user.uid), { includeMetadataChanges: true }, registration => {
             if (!registration.metadata.fromCache && !registration.metadata.hasPendingWrites) {
-              onAccess(user, null, false, registration.exists());
+              onAccess(user, null, false, registration.data() ?? null);
             }
           }, accessError);
         } else {
@@ -88,7 +90,13 @@
     }, onError);
   }
 
-  async function registerStudent() {
+  async function registerStudent(application) {
+    if (!studentRegistrationEnabled) throw new Error('kovan/student-registration-closed');
+    const fullName = application.fullName.trim();
+    const classSection = application.classSection.trim();
+    if (fullName.length < 2 || fullName.length > 100 || classSection.length < 2 || classSection.length > 16) {
+      throw new Error('kovan/student-form');
+    }
     const { auth, store, db, root } = await connect();
     const user = auth.currentUser;
     if (!user?.emailVerified || !isStudentGmail(user.email)) throw new Error('kovan/student-gmail');
@@ -98,27 +106,34 @@
     return store.runTransaction(db, async transaction => {
       const [registration, membership] = await Promise.all([transaction.get(ref), transaction.get(member)]);
       if (auth.currentUser?.uid !== user.uid) throw new Error('kovan/no-user');
-      if (membership.exists()) return false;
-      if (!registration.exists()) transaction.set(ref, { email, createdAt: store.serverTimestamp() });
-      return true;
+      if (membership.exists()) return null;
+      const previous = registration.data();
+      if (previous?.noticeVersion) return previous;
+      const form = { email, fullName, classSection, noticeVersion: studentNoticeVersion };
+      transaction.set(ref, { ...form, createdAt: store.serverTimestamp() });
+      return form;
     });
   }
 
   async function listStudentRegistrations() {
     const { store, root } = await connect();
     const snapshot = await store.getDocsFromServer(store.collection(root, 'ogrenciKayitlari'));
-    return snapshot.docs.map(doc => ({ uid: doc.id, email: doc.data().email }));
+    return snapshot.docs.map(doc => ({ ...doc.data(), uid: doc.id }));
   }
 
-  async function approveStudentRegistration(uid) {
+  async function reviewStudentRegistration(uid, approved) {
     const { store, db, root } = await connect();
     const ref = store.doc(root, 'ogrenciKayitlari', uid);
     return store.runTransaction(db, async transaction => {
       const registration = await transaction.get(ref);
       if (!registration.exists()) return false;
-      const member = store.doc(root, 'uyeler', registration.data().email);
-      const membership = await transaction.get(member);
-      if (!roles.includes(membership.data()?.role)) transaction.set(member, { role: 'viewer' });
+      if (approved) {
+        const application = registration.data();
+        if (!application.noticeVersion) throw new Error('kovan/student-form');
+        const member = store.doc(root, 'uyeler', application.email);
+        const membership = await transaction.get(member);
+        if (!roles.includes(membership.data()?.role)) transaction.set(member, { role: 'viewer' });
+      }
       transaction.delete(ref);
       return true;
     });
@@ -246,6 +261,6 @@
 
   window.KovanCloud = {
     signIn, signOut, watch, load, save, listMembers, setMember,
-    isStudentGmail, registerStudent, listStudentRegistrations, approveStudentRegistration
+    studentRegistrationEnabled, isStudentGmail, registerStudent, listStudentRegistrations, reviewStudentRegistration
   };
 })();

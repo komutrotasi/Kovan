@@ -2,11 +2,12 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const files = [
-  'index.html', 'admin.html', 'manifest.json', 'favicon.ico', 'CNAME',
+  'index.html', 'admin.html', 'kvkk.html', 'manifest.json', 'favicon.ico', 'CNAME',
   'pages/project-detail.html', 'pages/weekly-project-detail.html',
-  'css/admin.css', 'css/style.css',
+  'css/admin.css', 'css/style.css', 'css/giris.css',
   'images/apple-touch-icon.png', 'images/icon-192.png', 'images/icon-512.png',
   'images/kovan-logo.png', 'images/robokovan-logo.png',
+  'images/kovan-giris-robot-ari.webp', 'images/google-g.png',
   'js/admin.js', 'js/app.js', 'js/kovan-bulut.js', 'js/raporlar.js',
   'js/yarisma-takvimi.js', 'js/data/yarisma-takvimleri.js', 'js/data/kovan-veri.js'
 ];
@@ -28,6 +29,9 @@ function readConfig(file) {
 
 function packageSite(config, output) {
   const authHost = `${config.projectId}.firebaseapp.com`;
+  const notice = fs.readFileSync(path.join(__dirname, 'kvkk.html'), 'utf8');
+  const registrationEnabled = config.projectId.startsWith('demo-')
+    || notice.includes('<meta name="kovan-kvkk-durumu" content="yayin">');
   const policy = [
     "default-src 'self'",
     "base-uri 'self'",
@@ -48,7 +52,7 @@ function packageSite(config, output) {
     fs.copyFileSync(path.join(__dirname, file), target);
   }
   fs.writeFileSync(path.join(output, 'js/kovan-bulut-ayar.js'),
-    `window.KovanFirebaseConfig = ${JSON.stringify(config, null, 2)};\nwindow.KovanFirebaseConfig.authDomain = window.location.host;\n`, 'utf8');
+    `window.KovanFirebaseConfig = ${JSON.stringify(config, null, 2)};\nwindow.KovanFirebaseConfig.authDomain = window.location.host;\nwindow.KovanStudentRegistrationEnabled = ${registrationEnabled};\n`, 'utf8');
   fs.writeFileSync(path.join(output, '_routes.json'),
     JSON.stringify({ version: 1, include: ['/__/auth/*', '/__/firebase/init.json'], exclude: [] }, null, 2) + '\n', 'utf8');
   fs.writeFileSync(path.join(output, '_worker.js'), `export default {

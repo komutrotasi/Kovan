@@ -17,13 +17,14 @@
   <link rel="icon" type="image/png" sizes="192x192" href="images/icon-192.png">
   <link rel="apple-touch-icon" href="images/apple-touch-icon.png">
 
-  <!-- Google Fonts: Inter -->
+  <!-- Yazı tipleri -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Google+Sans:wght@500&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   
   <!-- App Style -->
   <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/giris.css">
   
   <script src="js/kovan-bulut-ayar.js" data-yerel-oturum></script>
   <script>
@@ -34,23 +35,50 @@
 <body>
 
   <main id="cloud-access-screen" class="cloud-access-screen" aria-labelledby="cloud-access-title">
-    <div class="cloud-access-card">
+    <header class="cloud-access-header">
       <div class="brand-logo">
-        <div class="brand-icon"><img src="images/kovan-logo.png" alt=""></div>
+        <div class="brand-icon"><img src="images/icon-192.png" alt="" width="44" height="44"></div>
         <div>
           <div class="brand-title">Kovan</div>
           <div class="brand-subtitle">Fikirden Koda, Koddan Şampiyonluğa</div>
         </div>
       </div>
-      <h1 id="cloud-access-title" tabindex="-1">Kovan’a giriş yap</h1>
-      <p id="cloud-access-status" role="status">Google oturumu kontrol ediliyor…</p>
-      <div class="cloud-access-actions">
-        <button id="cloud-signin" type="button" class="btn btn-primary" onclick="app.submitCloudAccess('signin')" hidden>Google ile giriş yap</button>
-        <button id="cloud-register" type="button" class="btn btn-primary" onclick="app.submitCloudAccess('register')" hidden>Öğrenci kaydını gönder</button>
-        <button id="cloud-signout" type="button" class="btn btn-secondary" onclick="app.submitCloudAccess('signout')" hidden>Oturumu kapat</button>
-        <a id="cloud-retry" class="btn btn-secondary" href="" hidden>Yeniden yükle</a>
+      <button id="cloud-calendar" type="button" class="cloud-access-calendar" onclick="app.visitCloudCalendar()" hidden>Yarışma Takvimi</button>
+    </header>
+
+    <div class="cloud-access-layout">
+      <div id="cloud-access-visual" class="cloud-access-visual" aria-hidden="true">
+        <div class="cloud-access-stage">
+          <div class="cloud-access-frame">
+            <div class="cloud-access-scene"></div>
+          </div>
+          <div class="cloud-access-corners"></div>
+        </div>
       </div>
-      <button id="cloud-calendar" type="button" class="cloud-access-calendar" onclick="app.visitCloudCalendar()" hidden>Yarışma takvimini görüntüle</button>
+
+      <section class="cloud-access-card" aria-labelledby="cloud-access-title">
+        <h1 id="cloud-access-title" tabindex="-1">Kovan’a giriş yap</h1>
+        <p id="cloud-access-status" role="status">Google oturumu kontrol ediliyor…</p>
+        <nav class="cloud-access-legal" aria-label="Kişisel veriler">
+          <a href="kvkk.html" target="_blank" rel="noopener">KVKK Aydınlatma Metni</a>
+          <a href="kvkk.html#basvuru" target="_blank" rel="noopener">KVKK Başvurusu</a>
+        </nav>
+        <form id="cloud-registration-form" class="cloud-registration-form" onsubmit="app.submitCloudAccess('register', event)" hidden>
+          <label for="cloud-registration-name">Ad ve soyad</label>
+          <input id="cloud-registration-name" name="fullName" type="text" autocomplete="name" minlength="2" maxlength="100" required>
+          <label for="cloud-registration-class">Sınıf ve şube</label>
+          <input id="cloud-registration-class" name="classSection" type="text" placeholder="Örn. 9/A" minlength="2" maxlength="16" required>
+          <button id="cloud-register" type="submit" class="cloud-access-button cloud-access-register">Başvuruyu gönder</button>
+        </form>
+        <div class="cloud-access-actions">
+          <button id="cloud-signin" type="button" class="cloud-access-button cloud-access-google" onclick="app.submitCloudAccess('signin')" hidden>
+            <img src="images/google-g.png" alt="" width="18" height="18">
+            Google ile giriş yap
+          </button>
+          <button id="cloud-signout" type="button" class="cloud-access-button" onclick="app.submitCloudAccess('signout')" hidden>Oturumu kapat</button>
+          <a id="cloud-retry" class="cloud-access-button" href="" hidden>Yeniden yükle</a>
+        </div>
+      </section>
     </div>
   </main>
 

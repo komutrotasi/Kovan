@@ -41,6 +41,22 @@ service cloud.firestore {
         && row.position is int && row.position >= 0;
     }
 
+    function validStudentRegistration(uid) {
+      let form = request.resource.data;
+      return hasGoogleAccount()
+        && request.auth.uid == uid
+        && request.auth.token.email.lower().matches('[^@/[:space:]]+@gmail[.]com')
+        && !exists(/databases/$(database)/documents/kovan/atolye/uyeler/$(request.auth.token.email.lower()))
+        && form.keys().hasOnly(['email', 'fullName', 'classSection', 'noticeVersion', 'createdAt'])
+        && form.email == request.auth.token.email.lower()
+        && form.fullName is string && form.fullName.size() <= 100
+        && form.fullName.matches('[^[:space:]].*[^[:space:]]')
+        && form.classSection is string && form.classSection.size() <= 16
+        && form.classSection.matches('[^[:space:]].*[^[:space:]]')
+        && form.noticeVersion == 'ogrenci-v1'
+        && form.createdAt == request.time;
+    }
+
     function revisionChanged() {
       let path = /databases/$(database)/documents/kovan/atolye;
       return getAfter(path).data.revision == (exists(path) ? get(path).data.revision + 1 : 1);
@@ -81,16 +97,11 @@ service cloud.firestore {
       match /ogrenciKayitlari/{uid} {
         allow get: if owner() || (hasGoogleAccount() && request.auth.uid == uid);
         allow list: if owner();
-        allow create: if hasGoogleAccount()
-          && request.auth.uid == uid
-          && request.auth.token.email.lower().matches('[^@/ ]+@gmail[.]com')
-          && !exists(/databases/$(database)/documents/kovan/atolye/uyeler/$(request.auth.token.email.lower()))
-          && request.resource.data.keys().hasOnly(['email', 'createdAt'])
-          && request.resource.data.email == request.auth.token.email.lower()
-          && request.resource.data.createdAt == request.time;
-        allow delete: if owner()
-          && getAfter(/databases/$(database)/documents/kovan/atolye/uyeler/$(resource.data.email)).data.role
-            in ['viewer', 'admin', 'owner'];
+        allow create: if validStudentRegistration(uid);
+        allow update: if resource.data.keys().hasOnly(['email', 'createdAt'])
+          && request.resource.data.email == resource.data.email
+          && validStudentRegistration(uid);
+        allow delete: if owner();
       }
 
       match /veri/{kind}/kayitlar/{id} {
