@@ -377,12 +377,6 @@ class AtolyeProApp {
     document.getElementById('cloud-access-title').focus();
   }
 
-  visitCloudCalendar() {
-    this.switchTab('calendar');
-    document.documentElement.classList.remove('kovan-oturum-ekrani');
-    document.querySelector('.app-header .brand-logo').focus();
-  }
-
   renderCloudAccess() {
     const user = this.cloudUser;
     const error = this.cloudConnectionError;
@@ -396,8 +390,7 @@ class AtolyeProApp {
       signin: !user && !pending && !error,
       register: formVisible,
       signout: Boolean(user),
-      retry: error,
-      calendar: true
+      retry: error
     };
     for (const [name, visible] of Object.entries(controls)) {
       const control = document.getElementById(`cloud-${name}`);
