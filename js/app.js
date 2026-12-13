@@ -414,8 +414,8 @@ class AtolyeProApp {
       error ? 'Google oturumu veya atölye erişimi doğrulanamadı.'
         : pending ? 'Google oturumu kontrol ediliyor…'
         : user ? 'Bu hesabın okul ekibine erişimi yok. Sorumlu öğretmeninle görüş.'
-        : this.cloud.schoolAccessReady ? 'Okulun ekip için tanımladığı Google hesabını kullan.'
-        : 'Öğrenci erişimi kurum işlemleri tamamlanınca açılır. Bu aşamada giriş, proje sahibinin yönetimi içindir.'
+        : this.cloud.schoolAccessReady ? 'Robotik ekibin için tanımlanan Google hesabını kullan.'
+        : 'Öğrenci erişimi veri işleme ve aktarım düzenlemeleri tamamlanınca açılır. Şu anda proje sahibi giriş yapabilir.'
     );
   }
 
@@ -2661,7 +2661,7 @@ class AtolyeProApp {
   exportJSON() {
     if (!this.checkAdminPermission()) return;
     if (this.cloud && this.cloudRole !== 'owner') return;
-    if (this.cloud && !confirm('Yedek öğrenci bilgisi içerebilir. Kurumun güvenli saklama alanını kullanacağını doğruluyor musun?')) return;
+    if (this.cloud && !confirm('Yedek öğrenci bilgisi içerebilir. Dosyayı güvenli bir saklama alanında tutacağını doğruluyor musun?')) return;
     this.downloadDataJSON(this.loadData(), `kovan-yedek-${new Date().toISOString().slice(0, 10)}.json`);
   }
 
@@ -4719,9 +4719,9 @@ class AtolyeProApp {
       if (!container || this.cloudUser !== user || this.cloudRole !== 'owner') return;
       const names = { owner: 'Sahip', admin: 'Yönetici', viewer: 'Ekip üyesi', student: 'Öğrenci' };
       container.innerHTML = `
-        <p>${count}/10 ekip hesabı ${open ? '· Ekip erişimi açık' : '· Yeni ekip erişimi kurum onayını bekliyor'}</p>
+        <p>${count}/10 ekip hesabı ${open ? '· Ekip erişimi açık' : '· Yeni ekip erişimi veri sorumlusunun açılış işlemlerini bekliyor'}</p>
         ${open ? `<form class="inline-actions" onsubmit="app.saveCloudMember(event)">
-          <label>Okulca belirlenen Google hesabı <input class="form-control" name="email" type="email" maxlength="254" required></label>
+          <label>Ekip için belirlenen Google hesabı <input class="form-control" name="email" type="email" maxlength="254" required></label>
           <label>Rol <select class="form-control" name="role">
             <option value="student">Öğrenci</option>
             <option value="viewer">Ekip üyesi</option>
@@ -4752,7 +4752,7 @@ class AtolyeProApp {
       const messages = {
         'kovan/team-limit': 'Ekip 10 kişilik sınırına ulaştı.',
         'kovan/erasure-active': 'Bu hesabın silme işlemi sürüyor.',
-        'kovan/school-closed': 'Ekip erişimi kurum onayını bekliyor.'
+        'kovan/school-closed': 'Ekip erişimi veri sorumlusunun açılış işlemlerini bekliyor.'
       };
       this.showToast(messages[error.message] ?? 'Erişim kaydedilemedi. Hesap adresini ve yetkini kontrol et.', 'warning');
     }
@@ -4765,7 +4765,7 @@ class AtolyeProApp {
     const email = new FormData(form).get('email');
     const erase = event.submitter.value === 'erase';
     const question = erase
-      ? 'Bu e-postanın Kovan erişimi ile bağlantılı başvuru, atama, görev ve talep kayıtları kalıcı olarak silinecek. Kurumun imha kararını doğruladın mı?'
+      ? 'Bu e-postanın Kovan erişimi ile bağlantılı başvuru, atama, görev ve talep kayıtları kalıcı olarak silinecek. Onaylı imha kararını doğruladın mı?'
       : 'İndirme kişisel veri içerebilir. Dosyayı kurumun güvenli ortamında saklayacağını doğruluyor musun?';
     if (!confirm(question)) return;
     const user = this.cloudUser;
