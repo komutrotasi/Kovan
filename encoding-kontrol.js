@@ -5,7 +5,7 @@ const { extname, join, relative } = require('node:path');
 const { TextDecoder } = require('node:util');
 
 const excludedDirectories = new Set(['.aws', '.codex', '.git', 'dist', 'node_modules']);
-const textExtensions = new Set(['.cjs', '.css', '.htm', '.html', '.js', '.json', '.md', '.mjs', '.rules', '.svg', '.toml', '.ts', '.txt', '.webmanifest', '.xml', '.yaml', '.yml']);
+const textExtensions = new Set(['.cjs', '.css', '.htm', '.html', '.js', '.json', '.md', '.mjs', '.py', '.rules', '.svg', '.toml', '.ts', '.txt', '.webmanifest', '.xml', '.yaml', '.yml']);
 const textFilenames = new Set(['.gitattributes', '.gitignore', '.htaccess', 'CNAME', 'LICENSE', '_headers', '_redirects']);
 const utf8 = new TextDecoder('utf-8', { fatal: true });
 

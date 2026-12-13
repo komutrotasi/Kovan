@@ -108,6 +108,12 @@ VS Code’da **Görevler: Görev Çalıştır → GitHub’ı Güncelle** görev
 
 GitHub Actions, `main` dalına her gönderimde Kovan’ı denetler ve yapılandırma varsa paketi `komutrotasi-kovan` Cloudflare Pages projesine yayımlar. GitHub Actions ayarlarında `KOVAN_FIREBASE_CONFIG` değişkenine Firebase web uygulamasının JSON ayarlarını, `CLOUDFLARE_ACCOUNT_ID` ve `CLOUDFLARE_API_TOKEN` sırlarına Cloudflare yayın bilgilerini ekleyin. Firebase web ayarları eklenene kadar akış yayın paketini örnek ayarlarla sınar. [Cloudflare Pages otomatik yayın kurulumu](https://developers.cloudflare.com/pages/how-to/use-direct-upload-with-continuous-integration/)
 
+## Resmî yarışma takvimleri
+
+GitHub Actions her gün Türkiye saatiyle 06.17 ve 18.17’de TEKNO-SEL, MEB Robot, TEKNOFEST, Konya RoboFest ve TÜBİTAK 4006’nın resmî kaynaklarını denetlemek üzere zamanlanır. Bu kaynaklarda yeni tarihler veya şartname bağlantıları yayımlandığında Kovan’ın takvimi güncellenir. Bir kaynak geçici olarak erişilemiyorsa son yayımlanan verisi kullanılır. Zamanlanmış çalışmayı beklemeden denetlemek için GitHub’da **Actions → Kovan Cloudflare Yayını → Run workflow** yolunu açın.
+
+Takvim sayfasındaki şartname ve kılavuz düğmeleri, organizatörlerin yayımladığı belgeyi veya kategori sayfasını açar. Atölyenin kendi yarışma kayıtları Firestore’da tutulmaya devam eder.
+
 ---
 
 ## 🌐 Canlı Yayın ve Bağlantılar

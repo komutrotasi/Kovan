@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  schedule:
+    - cron: '17 3,15 * * *'
 
 permissions:
   contents: read
@@ -34,8 +36,21 @@ jobs:
           node encoding-kontrol.js
           git ls-files -z -- '*.js' | xargs -0 -r -n 1 node --check
 
+      - name: Resmî yarışma takvimlerini eşitle
+        id: takvim
+        run: |
+          python3 -m venv "$RUNNER_TEMP/kovan-takvim"
+          python="$RUNNER_TEMP/kovan-takvim/bin/python"
+          "$python" -m pip install --disable-pip-version-check 'beautifulsoup4==4.14.3'
+          if ! command -v pdftotext >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y poppler-utils
+          fi
+          "$python" scripts/yarisma-takvimini-guncelle.py "$RUNNER_TEMP/yarisma-takvimi.json" --github-output "$GITHUB_OUTPUT"
+
       - name: Bulut yayın paketini oluştur
         id: paket
+        if: github.event_name != 'schedule' || steps.takvim.outputs.degisti == 'true'
         env:
           FIREBASE_WEB_CONFIG: ${{ vars.KOVAN_FIREBASE_CONFIG }}
         run: |
@@ -48,6 +63,7 @@ jobs:
             echo '::notice::KOVAN_FIREBASE_CONFIG tanımlanmadığı için yalnızca yayın paketi sınanıyor.'
           fi
           node bulut-yayini-hazirla.js "$ayar"
+          cp "$RUNNER_TEMP/yarisma-takvimi.json" dist/kovan-bulut/yarisma-takvimi.json
           node --input-type=module --check < dist/kovan-bulut/_worker.js
 
       - name: Cloudflare Pages’a yayımla

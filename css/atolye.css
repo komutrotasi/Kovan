@@ -40,27 +40,13 @@
   flex: none;
 }
 
-.header-calendar-text {
-  display: flex;
-  align-items: center;
-  gap: clamp(6px, 1.5vw, 20px);
-  min-width: 0;
-  line-height: 1.28;
-}
-
-.header-calendar-label {
-  font-size: .96rem;
-  font-weight: 800;
-  white-space: nowrap;
-}
-
 .header-calendar-date {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: clamp(7px, 1.5vw, 20px);
   min-width: 0;
   color: var(--text-muted);
-  font-size: .86rem;
+  font-size: .9rem;
 }
 
 .header-calendar-date[hidden] {
@@ -68,7 +54,8 @@
 }
 
 .header-calendar-date time {
-  padding: 2px 8px;
+  flex: none;
+  padding: 4px 9px;
   border-radius: 7px;
   background: var(--bg-card-inner);
   color: var(--accent-cyan);
@@ -76,10 +63,22 @@
   white-space: nowrap;
 }
 
-.header-calendar-date span {
+.header-calendar-detail {
+  display: grid;
+  min-width: 0;
+  line-height: 1.2;
+  gap: 2px;
+}
+
+.header-calendar-detail strong,
+.header-calendar-detail small {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.header-calendar-detail strong {
+  color: var(--text-main);
 }
 
 .app-sidebar {
@@ -223,12 +222,8 @@
     height: 24px;
   }
 
-  .header-calendar-label {
-    font-size: .78rem;
-  }
-
   .header-calendar-date {
-    font-size: .74rem;
+    font-size: .78rem;
   }
 
   .header-calendar-date time {
@@ -237,8 +232,16 @@
 }
 
 @media (max-width: 480px) {
-  .header-calendar-date span {
-    display: none;
+  .header-calendar-date {
+    display: grid;
+    gap: 2px;
+    width: 100%;
+    padding-block: 3px;
+  }
+
+  .header-calendar-date time {
+    padding: 0;
+    background: transparent;
   }
 }
 

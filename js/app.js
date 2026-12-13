@@ -302,6 +302,10 @@ class AtolyeProApp {
     this.setupEventListeners();
     this.startCompetitionDateRotation();
     this.render();
+    void this.refreshOfficialCalendar();
+    setInterval(() => {
+      if (!document.hidden) void this.refreshOfficialCalendar();
+    }, 15 * 60 * 1000);
     if (this.cloud) {
       this.initCloudAccessMotion();
       this.renderCloudAccess();
@@ -496,6 +500,12 @@ class AtolyeProApp {
     }
   }
 
+  async refreshOfficialCalendar() {
+    if (!await KovanCalendar.loadUpdates()) return;
+    if (this.activeTab === 'calendar') KovanCalendar.render(document.getElementById('calendar-view'));
+    this.refreshCompetitionDates();
+  }
+
   refreshCompetitionDates(step = 0) {
     const previous = this.competitionDates?.[this.competitionDateIndex]?.date;
     this.competitionDates = KovanCalendar.upcomingDates(this.data.competitions);
@@ -526,10 +536,19 @@ class AtolyeProApp {
     const date = this.competitionDates[this.competitionDateIndex];
     const entry = date?.entries[0];
     const header = document.getElementById('header-calendar-date');
-    const title = entry ? this.escapeHtml(entry.program || entry.title) : '';
     if (header) {
-      header.innerHTML = date ? `<time datetime="${date.date}">${date.shortLabel}</time><span>${title}</span>` : '';
+      const detail = [entry?.program, entry?.detail].filter(Boolean).join(' · ');
+      header.innerHTML = entry ? `
+        <time datetime="${date.date}">${date.label}</time>
+        <span class="header-calendar-detail">
+          <strong>${this.escapeHtml(entry.title)}</strong>
+          ${detail ? `<small>${this.escapeHtml(detail)}</small>` : ''}
+        </span>` : '';
       header.hidden = !date;
+      const button = header.parentElement;
+      const description = entry ? [date.label, entry.title, detail].filter(Boolean).join(' · ') : '';
+      button.title = description || 'Yarışma takvimini aç';
+      button.setAttribute('aria-label', [description, 'Yarışma takvimini aç'].filter(Boolean).join('. '));
     }
 
     const panel = document.getElementById('dashboard-competition-date');
@@ -548,7 +567,7 @@ class AtolyeProApp {
     panel.innerHTML = `
       <time datetime="${date.date}">${date.label}</time>
       <h2>${this.escapeHtml(entry.title)}</h2>
-      <p>${[entry.program, remaining, additional ? `Aynı gün ${additional} kayıt daha` : '']
+      <p>${[entry.program, entry.detail, remaining, additional ? `Aynı gün ${additional} kayıt daha` : '']
         .filter(Boolean).map(text => this.escapeHtml(text)).join(' · ')}</p>`;
   }
 

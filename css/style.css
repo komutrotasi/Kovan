@@ -2193,6 +2193,14 @@ body.is-admin div.admin-only, body.is-admin button.sidebar-link.admin-only, body
   border-inline-start: 3px solid var(--accent-amber);
 }
 
+.calendar-notice time {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--text-muted);
+  font-size: .8rem;
+  font-weight: 700;
+}
+
 .calendar-notice h2,
 .calendar-section h2,
 .calendar-archive summary {
@@ -2346,6 +2354,36 @@ body.is-admin div.admin-only, body.is-admin button.sidebar-link.admin-only, body
 
 .calendar-references {
   gap: 10px;
+}
+
+.calendar-documents h2 {
+  width: 100%;
+  margin: 0 0 3px;
+  font-size: 1rem;
+}
+
+.calendar-document {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  padding: 7px 11px;
+  border: 1px solid var(--border-color);
+  border-radius: 9px;
+  background: linear-gradient(135deg, var(--bg-card-inner), var(--bg-card));
+  color: var(--text-main);
+  font-weight: 700;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.calendar-document span,
+.calendar-document:hover {
+  color: var(--primary);
+}
+
+.calendar-document:hover {
+  border-color: var(--primary);
 }
 
 @media (max-width: 620px) {

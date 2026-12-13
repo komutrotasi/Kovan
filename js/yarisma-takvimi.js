@@ -2,14 +2,14 @@ const KovanCalendar = (() => {
   const dateFormat = new Intl.DateTimeFormat('tr-TR', {
     timeZone: 'UTC', day: 'numeric', month: 'long', year: 'numeric'
   });
-  const shortDateFormat = new Intl.DateTimeFormat('tr-TR', {
-    timeZone: 'UTC', day: 'numeric', month: 'short'
-  });
   const turkeyClock = new Intl.DateTimeFormat('tr-TR', {
     timeZone: 'Europe/Istanbul', year: 'numeric', month: '2-digit', day: '2-digit',
     hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
   });
-  const { programs, checkedOn } = KovanCompetitionCalendars;
+  const seed = KovanCompetitionCalendars;
+  let programs = seed.programs;
+  let checkedOn = seed.checkedOn;
+  let currentFeed = '';
   let programId = '';
   let level = '';
   let categoryId = '';
@@ -21,11 +21,16 @@ const KovanCalendar = (() => {
     return node;
   }
 
-  function sourceLink(title, url) {
-    const link = element('a', 'calendar-source', title);
-    link.href = url;
+  function sourceLink(title, url, documentLink = false) {
+    const link = element('a', documentLink ? 'calendar-source calendar-document' : 'calendar-source', title);
+    if (typeof url === 'string' && url.startsWith('https://')) link.href = url;
     link.target = '_blank';
     link.rel = 'noopener noreferrer';
+    if (documentLink) {
+      const arrow = element('span', '', '↗');
+      arrow.setAttribute('aria-hidden', 'true');
+      link.append(arrow);
+    }
     return link;
   }
 
@@ -40,17 +45,54 @@ const KovanCalendar = (() => {
     return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}`;
   }
 
+  function isDate(value) {
+    if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+    const parsed = new Date(value + 'T00:00:00Z');
+    return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+  }
+
+  async function loadUpdates() {
+    try {
+      const response = await fetch('yarisma-takvimi.json', {
+        cache: 'no-store', signal: AbortSignal.timeout(8000)
+      });
+      if (!response.ok || !response.headers.get('content-type')?.includes('application/json')) return false;
+      const body = await response.text();
+      if (body === currentFeed) return false;
+      const feed = JSON.parse(body);
+      if (feed.version !== 1 || !feed.programs || typeof feed.programs !== 'object') return false;
+      const merged = seed.programs.map(program => {
+        const update = feed.programs[program.id];
+        if (!isDate(update?.publishedOn) || !Array.isArray(update.events)
+            || !Array.isArray(update.sources) || !Array.isArray(update.conditions)) return program;
+        const events = update.events.filter(event => isDate(event?.start)
+          && (!event.end || (isDate(event.end) && event.end >= event.start))
+          && typeof event.title === 'string');
+        if (events.length !== update.events.length) return program;
+        const scopes = new Map(program.categories?.map(category => [category.id, category.scopes]));
+        const categories = update.categories?.map(category => ({
+          ...category, scopes: scopes.get(category.id) ?? category.scopes
+        })) ?? program.categories;
+        return { ...program, ...update, events, categories, notices: update.notices ?? [] };
+      });
+      checkedOn = [seed.checkedOn, ...merged.map(program => program.publishedOn).filter(Boolean)].sort().at(-1);
+      programs = merged;
+      currentFeed = body;
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   function upcomingDates(competitions, now = new Date()) {
     const currentMinute = turkeyMinute(now);
     const today = currentMinute.slice(0, 10);
     const dates = new Map();
-    function add(date, program, title) {
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(date ?? '') || date < today) return;
-      const parsed = new Date(date + 'T00:00:00Z');
-      if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== date) return;
+    function add(date, program, title, detail = '') {
+      if (!isDate(date) || date < today) return;
       const entries = dates.get(date) ?? [];
       if (!entries.some(entry => entry.program === program && entry.title === title)) {
-        entries.push({ program, title });
+        entries.push({ program, title, detail });
         dates.set(date, entries);
       }
     }
@@ -65,14 +107,16 @@ const KovanCalendar = (() => {
         if (`${event.end ?? event.start}T${event.endTime ?? '23:59'}` < currentMinute) continue;
         const isDeadline = event.end && (event.start < today || ['Başvuru', 'Teslim'].includes(event.kind));
         const title = isDeadline ? `${event.title} · son gün` : event.title;
-        add(isDeadline ? event.end : event.start, program.label, title);
+        const time = isDeadline || !event.startTime ? event.endTime : event.startTime;
+        const name = event.competition ? `${program.label} · ${event.competition}` : program.label;
+        add(isDeadline ? event.end : event.start, name, title, [time, event.location].filter(Boolean).join(' · '));
       }
     }
 
     return [...dates.entries()].sort(([a], [b]) => a.localeCompare(b)).slice(0, 3).map(([date, entries]) => {
       const day = new Date(date + 'T00:00:00Z');
       const daysUntil = Math.round((day - new Date(today + 'T00:00:00Z')) / 86400000);
-      return { date, label: dateFormat.format(day), shortLabel: shortDateFormat.format(day), daysUntil, entries };
+      return { date, label: dateFormat.format(day), daysUntil, entries };
     });
   }
 
@@ -97,6 +141,7 @@ const KovanCalendar = (() => {
       const scope = program.scopeLabels?.[event.scope];
       if (scope) info.append(element('span', 'calendar-scope', scope));
       card.append(info, element('h3', '', event.title));
+      if (event.competition) card.append(element('p', 'calendar-location', event.competition));
       if (event.location) card.append(element('p', 'calendar-location', event.location));
       if (event.note) card.append(element('p', 'calendar-note', event.note));
       card.append(sourceLink('Resmî kaynak', event.source ?? program.sources[0][1]));
@@ -109,12 +154,32 @@ const KovanCalendar = (() => {
   function showEvents(output, selectedProgram, category, availableCategories) {
     output.replaceChildren();
     const activePrograms = selectedProgram ? [selectedProgram] : programs;
+    const documents = element('section', 'calendar-references calendar-documents');
+    documents.append(element('h2', '', 'Resmî şartnameler ve kılavuzlar'));
+    if (category) {
+      const url = category.url ?? selectedProgram.categoryUrl + category.id;
+      documents.append(sourceLink(`${category.title} şartnamesi`, url, true));
+    }
+    for (const program of activePrograms) {
+      const links = element('div', 'calendar-reference-group');
+      links.append(element('strong', '', program.label));
+      const programDocuments = program.conditions ?? [];
+      for (const [title, url] of selectedProgram ? programDocuments : programDocuments.slice(0, 2)) {
+        links.append(sourceLink(title, url, true));
+      }
+      documents.append(links);
+    }
+    output.append(documents);
+
     const noticeList = element('div', 'calendar-notices');
 
     for (const program of activePrograms) {
       for (const notice of program.notices ?? []) {
         const card = element('aside', 'calendar-notice');
-        card.append(element('h2', '', notice.title), element('p', '', notice.note), sourceLink('Resmî duyuru', notice.source));
+        if (isDate(notice.date)) card.append(dateNode(notice.date));
+        card.append(element('h2', '', notice.title));
+        if (notice.note) card.append(element('p', '', notice.note));
+        card.append(sourceLink('Resmî duyuruyu aç', notice.source));
         noticeList.append(card);
       }
     }
@@ -150,9 +215,6 @@ const KovanCalendar = (() => {
     }
 
     const sources = element('div', 'calendar-references');
-    if (category) {
-      sources.append(sourceLink(`${category.title} şartnamesi`, selectedProgram.categoryUrl + category.id));
-    }
     if (selectedProgram?.note) sources.append(element('p', '', selectedProgram.note));
     for (const program of activePrograms) {
       const links = element('div', 'calendar-reference-group');
@@ -167,7 +229,7 @@ const KovanCalendar = (() => {
     const heading = element('header', 'calendar-heading atolye-sahne');
     heading.dataset.sahne = 'takvim';
     const title = element('h1', '', 'Yarışma Takvimleri');
-    const verified = element('p', 'calendar-verified', 'Son kaynak kontrolü ');
+    const verified = element('p', 'calendar-verified', 'Takvim verisinin yayın tarihi ');
     verified.append(dateNode(checkedOn));
     heading.append(title, verified);
 
@@ -248,5 +310,5 @@ const KovanCalendar = (() => {
     container.replaceChildren(heading, filters, output);
   }
 
-  return { render, upcomingDates };
+  return { render, upcomingDates, loadUpdates };
 })();

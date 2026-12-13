@@ -23,8 +23,8 @@
   <link href="https://fonts.googleapis.com/css2?family=Google+Sans:wght@500&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   
   <!-- App Style -->
-  <link rel="stylesheet" href="css/style.css?v=ortali-baslik">
-  <link rel="stylesheet" href="css/atolye.css?v=ortali-baslik">
+  <link rel="stylesheet" href="css/style.css?v=guncel-takvim">
+  <link rel="stylesheet" href="css/atolye.css?v=guncel-takvim">
   <link rel="stylesheet" href="css/giris.css">
   
   <script src="js/kovan-bulut-ayar.js" data-yerel-oturum></script>
@@ -95,12 +95,10 @@
         aria-controls="app-sidebar" aria-expanded="false" onclick="app.toggleMobileSidebar()">
         ☰
       </button>
-      <button type="button" class="header-status-pill" id="header-status-pill" onclick="app.switchTab('calendar')">
+      <button type="button" class="header-status-pill" id="header-status-pill"
+        aria-label="Yarışma takvimini aç" onclick="app.switchTab('calendar')">
         <img src="images/menu-3b/takvim.webp" alt="" width="30" height="30">
-        <span class="header-calendar-text">
-          <span class="header-calendar-label">Yarışma Takvimi</span>
-          <span class="header-calendar-date" id="header-calendar-date"></span>
-        </span>
+        <span class="header-calendar-date" id="header-calendar-date" hidden></span>
       </button>
     </div>
   </header>
@@ -896,11 +894,11 @@
     }
   </script>
   <script src="js/data/kovan-veri.js"></script>
-  <script src="js/data/yarisma-takvimleri.js"></script>
-  <script src="js/yarisma-takvimi.js?v=takvim-3"></script>
+  <script src="js/data/yarisma-takvimleri.js?v=guncel-takvim"></script>
+  <script src="js/yarisma-takvimi.js?v=guncel-takvim"></script>
   <script src="js/raporlar.js"></script>
   <script src="js/kovan-bulut.js"></script>
   <script src="js/envanter-gorselleri.js"></script>
-  <script src="js/app.js?v=ortali-baslik"></script>
+  <script src="js/app.js?v=guncel-takvim"></script>
 </body>
 </html>

@@ -81,7 +81,7 @@ function packageSite(config, output) {
 };
 `, 'utf8');
   fs.writeFileSync(path.join(output, '_headers'),
-    `/*\n  Content-Security-Policy: ${policy}\n  Cross-Origin-Opener-Policy: same-origin-allow-popups\n`, 'utf8');
+    `/*\n  Content-Security-Policy: ${policy}\n  Cross-Origin-Opener-Policy: same-origin-allow-popups\n/yarisma-takvimi.json\n  Cache-Control: no-cache\n`, 'utf8');
   fs.writeFileSync(path.join(output, '.htaccess'),
     `<IfModule mod_headers.c>\n  Header set Content-Security-Policy "${policy}"\n  Header set Cross-Origin-Opener-Policy "same-origin-allow-popups"\n</IfModule>\n`, 'utf8');
 }

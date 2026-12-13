@@ -4,9 +4,9 @@ const KovanCompetitionCalendars = {
     {
       id: 'teknosel',
       label: 'TEKNO-SEL 2027',
+      conditions: [['Kategori şartnameleri', 'https://www.tekno-sel.com.tr/yarismalar']],
       sources: [
         ['Genel takvim', 'https://www.tekno-sel.com.tr/takvim'],
-        ['Kategori şartnameleri', 'https://www.tekno-sel.com.tr/yarismalar'],
         ['Oturum programı', 'https://www.tekno-sel.com.tr/program']
       ],
       note: 'Kategori oturumlarının gün ve saatleri kura çekiminden sonra açıklanacak.',
@@ -71,6 +71,7 @@ const KovanCompetitionCalendars = {
     {
       id: 'meb-robot',
       label: 'MEB Robot',
+      conditions: [['MEB Robot uygulama kılavuzu', 'https://robot.meb.gov.tr/organizasyon/uygulama-kilavuzu']],
       sources: [
         ['MEB duyuruları', 'https://robot.meb.gov.tr/duyurular/'],
         ['Son yayımlanan yarışma takvimi', 'https://robot.meb.gov.tr/organizasyon/yarisma-takvimi-']
@@ -93,12 +94,28 @@ const KovanCompetitionCalendars = {
       ]
     },
     {
+      id: 'teknofest',
+      label: 'TEKNOFEST',
+      conditions: [['Yarışma şartnameleri', 'https://teknofest.org/tr/yarismalar/']],
+      sources: [['Duyurular', 'https://teknofest.org/tr/duyurular/']],
+      events: []
+    },
+    {
+      id: 'robokaratay',
+      label: 'RoboKaratay · Konya RoboFest',
+      conditions: [['RoboFest genel şartnamesi', 'https://konyarobofest.com/pdf/ROBOFEST_2026_GENEL_SARTNAME_v5.pdf']],
+      sources: [['Yarışma takvimi', 'https://konyarobofest.com/takvim']],
+      events: []
+    },
+    {
       id: 'tubitak-4006',
       label: 'TÜBİTAK 4006',
-      sources: [
-        ['Güncel program duyuruları', 'https://tubitak.gov.tr/tr/destekler/bilim-toplum/ulusal-destek-programlari/4006-tubitak-bilim-fuarlari-destekleme-programi'],
+      conditions: [
         ['4006-A çağrı metni', 'https://tubitak.gov.tr/sites/default/files/2026-11/13_BF_4006-A_Cagri_Metni_V2.pdf#page=5'],
         ['4006-B çağrı metni', 'https://tubitak.gov.tr/sites/default/files/2026-11/13_BF_4006-B_Cagri_Metni_V2.pdf#page=5']
+      ],
+      sources: [
+        ['Güncel program duyuruları', 'https://tubitak.gov.tr/tr/destekler/bilim-toplum/ulusal-destek-programlari/4006-tubitak-bilim-fuarlari-destekleme-programi']
       ],
       notices: [
         {
