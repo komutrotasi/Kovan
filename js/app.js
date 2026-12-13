@@ -180,6 +180,8 @@ class AtolyeProApp {
       const cabinet = document.querySelector('[data-tab="cabinet"]');
       if (cabinet) cabinet.classList.toggle('admin-only', this.cloudRole !== 'viewer');
     }
+    const signOut = document.getElementById('header-signout');
+    signOut.hidden = this.cloud ? !this.cloudRole : !(this.isAdmin || window.KovanYerelOturum?.etkin?.());
     const workspace = document.querySelector('[data-tab="student-workspace"]');
     workspace.hidden = !this.cloudRole || this.cloudRole === 'viewer';
     workspace.querySelector('.sidebar-text').textContent = this.isAdmin ? 'Öğrenci Çalışmaları' : 'Çalışma Alanım';
@@ -210,6 +212,14 @@ class AtolyeProApp {
   handleAccountAction() {
     if (this.cloud) this.handleAdminMenuAction();
     else if (!window.KovanYerelOturum?.kapat()) this.handleAdminMenuAction();
+  }
+
+  reloadPage() {
+    if (this.cloudSaving) {
+      this.showToast('Kayıt tamamlandığında sayfayı güncelleyebilirsin.', 'warning');
+      return;
+    }
+    window.location.reload();
   }
 
   openAdminLoginModal() {

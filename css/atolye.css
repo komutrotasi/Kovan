@@ -6,7 +6,46 @@
 
 .workspace-header {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: minmax(11rem, 1fr) minmax(0, 90rem) minmax(11rem, 1fr);
+}
+
+.workspace-header-actions {
+  display: flex;
+  grid-column: 3;
+  justify-self: end;
+  gap: 6px;
+}
+
+.workspace-header-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 42px;
+  padding: 0 10px;
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  background: var(--bg-card);
+  color: var(--text-main);
+  font: inherit;
+  font-size: .84rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.workspace-header-action:hover,
+.workspace-header-action:focus-visible {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.workspace-header-action[hidden] {
+  display: none;
+}
+
+.workspace-header-action-icon {
+  font-size: 1.2rem;
+  line-height: 1;
 }
 
 .project-page-header .header-container {
@@ -14,7 +53,8 @@
 }
 
 #header-status-pill {
-  grid-column: 1;
+  grid-column: 2;
+  grid-row: 1;
   justify-self: center;
   display: inline-flex;
   align-items: center;
@@ -192,7 +232,7 @@
 
 @media (max-width: 768px) {
   .workspace-header {
-    grid-template-columns: 42px minmax(0, 1fr);
+    grid-template-columns: 42px minmax(0, 1fr) auto;
   }
 
   .workspace-header .mobile-menu-btn {
@@ -227,6 +267,22 @@
   }
 }
 
+@media (max-width: 560px) {
+  .workspace-header-action {
+    justify-content: center;
+    width: 42px;
+    padding: 0;
+  }
+
+  .workspace-header-action-label {
+    display: none;
+  }
+
+  .header-calendar-date {
+    font-size: .85rem;
+    gap: 4px;
+  }
+}
 
 #admin-pin-confirmation[hidden] {
   display: none;

@@ -19,10 +19,10 @@
 
   <!-- App Style -->
   <link rel="stylesheet" href="css/style.css?v=guncel-takvim">
-  <link rel="stylesheet" href="css/atolye.css?v=ogrenci-calismalari">
+  <link rel="stylesheet" href="css/atolye.css?v=ust-islemler">
   <link rel="stylesheet" href="css/giris.css">
   
-  <script src="js/kovan-bulut-ayar.js" data-yerel-oturum></script>
+  <script src="js/kovan-bulut-ayar.js?v=ust-islemler" data-yerel-oturum></script>
   <script>
     if (window.KovanFirebaseConfig) document.documentElement.classList.add('kovan-oturum-ekrani');
     else window.KovanYerelOturum?.baslat();
@@ -90,6 +90,16 @@
         <img src="images/menu-3b/takvim.webp" alt="" width="30" height="30">
         <span class="header-calendar-date" id="header-calendar-date" hidden></span>
       </button>
+      <div class="workspace-header-actions" role="group" aria-label="Sayfa işlemleri">
+        <button type="button" class="workspace-header-action" aria-label="Güncelle" title="Güncelle"
+          onclick="app.reloadPage()">
+          <span aria-hidden="true" class="workspace-header-action-icon">↻</span><span class="workspace-header-action-label">Güncelle</span>
+        </button>
+        <button type="button" class="workspace-header-action" id="header-signout" aria-label="Çıkış yap" title="Çıkış yap"
+          onclick="app.handleAccountAction()" hidden>
+          <span aria-hidden="true" class="workspace-header-action-icon">⇥</span><span class="workspace-header-action-label">Çıkış yap</span>
+        </button>
+      </div>
     </div>
   </header>
 
@@ -896,6 +906,6 @@
   <script src="js/kovan-bulut.js?v=okul-ekibi"></script>
   <script src="js/envanter-gorselleri.js"></script>
   <script src="js/ogrenci-calismalari.js?v=okul-ekibi"></script>
-  <script src="js/app.js?v=kovan-bilgilendirme"></script>
+  <script src="js/app.js?v=ust-islemler"></script>
 </body>
 </html>
