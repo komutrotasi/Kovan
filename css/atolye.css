@@ -4,15 +4,26 @@
     var(--bg-dark);
 }
 
+.workspace-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.project-page-header .header-container {
+  justify-content: center;
+}
+
 #header-status-pill {
-  flex: 0 1 auto;
+  grid-column: 1;
+  justify-self: center;
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  justify-content: center;
+  gap: clamp(6px, 1.4vw, 16px);
   min-width: 0;
-  min-height: 44px;
-  max-width: min(440px, 47%);
-  padding: 4px 14px 4px 8px;
+  min-height: 48px;
+  width: min(78%, 60rem);
+  padding: 5px 16px;
   border: 1px solid var(--border-color);
   border-radius: 13px;
   background: linear-gradient(135deg, var(--bg-card-inner), var(--bg-card));
@@ -25,20 +36,22 @@
   border-color: var(--primary);
 }
 
-#header-status-pill img,
-.sidebar-developer-card img {
+#header-status-pill img {
   flex: none;
 }
 
 .header-calendar-text {
-  display: grid;
+  display: flex;
+  align-items: center;
+  gap: clamp(6px, 1.5vw, 20px);
   min-width: 0;
   line-height: 1.28;
 }
 
 .header-calendar-label {
-  font-size: .79rem;
+  font-size: .96rem;
   font-weight: 800;
+  white-space: nowrap;
 }
 
 .header-calendar-date {
@@ -47,7 +60,7 @@
   gap: 7px;
   min-width: 0;
   color: var(--text-muted);
-  font-size: .74rem;
+  font-size: .86rem;
 }
 
 .header-calendar-date[hidden] {
@@ -55,6 +68,9 @@
 }
 
 .header-calendar-date time {
+  padding: 2px 8px;
+  border-radius: 7px;
+  background: var(--bg-card-inner);
   color: var(--accent-cyan);
   font-weight: 700;
   white-space: nowrap;
@@ -126,9 +142,10 @@
   display: flex;
   flex: none;
   align-items: center;
-  gap: 10px;
+  justify-content: center;
+  gap: 5px;
   margin-top: auto;
-  padding: 10px 12px;
+  padding: 10px 8px;
   border: 1px solid transparent;
   border-radius: 13px;
   background: linear-gradient(var(--bg-card), var(--bg-card-inner)) padding-box,
@@ -140,20 +157,19 @@
   --imza-renkleri: #75daef, #cab8ff, #ffadd1, #ffc782, #70e2ce, #75daef;
 }
 
-.sidebar-developer-card img {
-  border-radius: 9px;
-}
-
 .author-highlight,
 .team-highlight {
-  display: block;
   color: var(--text-main);
   font-weight: 800;
+  font-size: 1rem;
+  letter-spacing: -.025em;
   line-height: 1.25;
+  white-space: nowrap;
 }
 
-.author-highlight { font-size: .88rem; }
-.team-highlight { font-size: .73rem; }
+.sidebar-signature-divider {
+  color: var(--text-dim);
+}
 
 @supports (background-clip: text) {
   .author-highlight,
@@ -180,28 +196,49 @@
 }
 
 @media (max-width: 768px) {
-  .kovan-uygulama .header-container > div:first-child,
-  .kovan-uygulama .brand-logo,
-  .kovan-uygulama .brand-logo > div:last-child {
-    min-width: 0;
+  .workspace-header {
+    grid-template-columns: 42px minmax(0, 1fr) 42px;
   }
 
-  .kovan-uygulama .brand-subtitle {
-    overflow: hidden;
-    text-overflow: ellipsis;
+  .workspace-header .mobile-menu-btn {
+    width: 42px;
+    height: 42px;
+    padding: 0;
+  }
+
+  .project-page-header .header-actions {
+    display: flex !important;
   }
 
   #header-status-pill {
+    grid-column: 2;
     gap: 4px;
-    padding-inline: 6px;
+    width: 100%;
+    min-height: 42px;
+    padding-inline: 5px;
   }
 
-  .header-calendar-date span {
-    display: none;
+  #header-status-pill img {
+    width: 24px;
+    height: 24px;
   }
 
   .header-calendar-label {
-    font-size: .72rem;
+    font-size: .78rem;
+  }
+
+  .header-calendar-date {
+    font-size: .74rem;
+  }
+
+  .header-calendar-date time {
+    padding-inline: 5px;
+  }
+}
+
+@media (max-width: 480px) {
+  .header-calendar-date span {
+    display: none;
   }
 }
 

@@ -338,15 +338,6 @@ body.presentation-mode .app-header {
   height: 82px;
 }
 
-body.presentation-mode .brand-title {
-  font-size: 1.6rem !important;
-}
-
-body.presentation-mode .brand-icon {
-  width: 64px !important;
-  height: 64px !important;
-}
-
 body.presentation-mode .app-sidebar {
   width: 310px;
 }
@@ -446,51 +437,6 @@ body.presentation-mode .subnav-tab {
   border-radius: var(--radius-full);
   font-weight: 700;
   white-space: nowrap;
-}
-
-.brand-logo {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  text-decoration: none;
-  color: var(--text-main);
-}
-
-.brand-icon {
-  width: 54px;
-  height: 54px;
-  background: transparent;
-  border-radius: var(--radius-md);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  overflow: hidden;
-  box-shadow: 0 0 20px rgba(245, 158, 11, 0.35);
-  border: 1.5px solid rgba(245, 158, 11, 0.5);
-  transition: transform 0.2s ease;
-}
-.brand-icon:hover {
-  transform: scale(1.06);
-}
-.brand-icon img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.brand-title {
-  font-size: 1.4rem;
-  font-weight: 800;
-  letter-spacing: -0.5px;
-  color: var(--text-main);
-}
-
-.brand-subtitle {
-  font-size: 0.82rem;
-  color: var(--primary);
-  font-weight: 700;
-  letter-spacing: 0.3px;
-  display: block !important;
 }
 
 .mobile-menu-btn {
@@ -1800,30 +1746,6 @@ body.is-admin div.admin-only, body.is-admin button.sidebar-link.admin-only, body
 
   .header-container > div {
     gap: 6px !important;
-  }
-
-  .brand-logo {
-    gap: 8px !important;
-  }
-
-  .brand-icon {
-    width: 36px !important;
-    height: 36px !important;
-  }
-
-  .brand-title {
-    font-size: 1.05rem !important;
-    line-height: 1.1 !important;
-  }
-
-  .brand-subtitle {
-    display: block !important;
-    white-space: nowrap !important;
-    overflow: hidden !important;
-    text-overflow: ellipsis !important;
-    font-size: 0.68rem !important;
-    line-height: 1.1 !important;
-    margin-top: 1px !important;
   }
 
   .main-wrapper {

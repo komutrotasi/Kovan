@@ -6,7 +6,6 @@ const files = [
   'pages/project-detail.html', 'pages/weekly-project-detail.html',
   'css/style.css', 'css/giris.css', 'css/atolye.css',
   'images/apple-touch-icon.png', 'images/icon-192.png', 'images/icon-512.png',
-  'images/kovan-logo.png', 'images/robokovan-logo.png',
   'images/kovan-giris-robot-ari.webp', 'images/google-g.png',
   'js/app.js', 'js/kovan-bulut.js', 'js/raporlar.js', 'js/envanter-gorselleri.js',
   'js/yarisma-takvimi.js', 'js/data/yarisma-takvimleri.js', 'js/data/kovan-veri.js'

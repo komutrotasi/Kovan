@@ -368,7 +368,7 @@ class AtolyeProApp {
     }
     if (role && document.documentElement.classList.contains('kovan-oturum-ekrani')) {
       document.documentElement.classList.remove('kovan-oturum-ekrani');
-      document.querySelector('.app-header .brand-logo').focus();
+      document.getElementById('workshop-content')?.focus({ preventScroll: true });
     } else if (previousRole && !role) {
       this.showCloudAccess();
     }
@@ -879,14 +879,11 @@ class AtolyeProApp {
     const menuBtn = document.querySelector('.mobile-menu-btn');
     if (!sidebar) return;
     const isOpening = forceState !== null ? forceState : !sidebar.classList.contains('mobile-open');
-    if (isOpening) {
-      sidebar.classList.add('mobile-open');
-      if (backdrop) backdrop.classList.add('active');
-      if (menuBtn) menuBtn.textContent = '✕';
-    } else {
-      sidebar.classList.remove('mobile-open');
-      if (backdrop) backdrop.classList.remove('active');
-      if (menuBtn) menuBtn.textContent = '☰';
+    sidebar.classList.toggle('mobile-open', isOpening);
+    backdrop?.classList.toggle('active', isOpening);
+    if (menuBtn) {
+      menuBtn.textContent = isOpening ? '✕' : '☰';
+      menuBtn.setAttribute('aria-expanded', String(isOpening));
     }
   }
 

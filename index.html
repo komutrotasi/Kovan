@@ -23,8 +23,8 @@
   <link href="https://fonts.googleapis.com/css2?family=Google+Sans:wght@500&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   
   <!-- App Style -->
-  <link rel="stylesheet" href="css/style.css?v=takvim-3">
-  <link rel="stylesheet" href="css/atolye.css?v=takvim-3">
+  <link rel="stylesheet" href="css/style.css?v=ortali-baslik">
+  <link rel="stylesheet" href="css/atolye.css?v=ortali-baslik">
   <link rel="stylesheet" href="css/giris.css">
   
   <script src="js/kovan-bulut-ayar.js" data-yerel-oturum></script>
@@ -90,23 +90,11 @@
   <div class="kovan-uygulama">
   <!-- APP HEADER (TAM GENİŞLİK ÜST HEADER) -->
   <header class="app-header">
-    <div class="header-container">
-      <!-- SOL: LOGO + İSİM + SLOGAN -->
-      <div style="display: flex; align-items: center; gap: 12px;">
-        <button class="mobile-menu-btn" title="Menüyü Aç/Kapat" onclick="app.toggleMobileSidebar()">
-          ☰
-        </button>
-        <a href="index.html" class="brand-logo">
-          <div class="brand-icon">
-            <img src="images/kovan-logo.png" alt="Kovan Logo">
-          </div>
-          <div>
-            <div class="brand-title">Kovan</div>
-            <div class="brand-subtitle">Fikirden Koda, Koddan Şampiyonluğa</div>
-          </div>
-        </a>
-      </div>
-
+    <div class="header-container workspace-header">
+      <button type="button" class="mobile-menu-btn" aria-label="Menüyü aç veya kapat"
+        aria-controls="app-sidebar" aria-expanded="false" onclick="app.toggleMobileSidebar()">
+        ☰
+      </button>
       <button type="button" class="header-status-pill" id="header-status-pill" onclick="app.switchTab('calendar')">
         <img src="images/menu-3b/takvim.webp" alt="" width="30" height="30">
         <span class="header-calendar-text">
@@ -188,18 +176,16 @@
       </nav>
 
       <div class="sidebar-developer-card">
-        <img src="images/icon-192.png" alt="" width="34" height="34">
-        <div>
-          <strong class="author-highlight">Zafer Ünal</strong>
-          <span class="team-highlight">Komut Rotası</span>
-        </div>
+        <strong class="author-highlight">Zafer Ünal</strong>
+        <span class="sidebar-signature-divider" aria-hidden="true">·</span>
+        <span class="team-highlight">Komut Rotası</span>
       </div>
 
     </aside>
 
     <!-- SAĞ ANA İÇERİK ALANI -->
     <div class="main-content-area">
-      <main class="main-wrapper">
+      <main class="main-wrapper" id="workshop-content" tabindex="-1">
         <!-- TAB 1: DASHBOARD -->
         <section id="tab-dashboard" class="tab-content active"></section>
 
@@ -915,6 +901,6 @@
   <script src="js/raporlar.js"></script>
   <script src="js/kovan-bulut.js"></script>
   <script src="js/envanter-gorselleri.js"></script>
-  <script src="js/app.js?v=takvim-3"></script>
+  <script src="js/app.js?v=ortali-baslik"></script>
 </body>
 </html>
