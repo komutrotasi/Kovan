@@ -6,7 +6,11 @@
   const studentNoticeVersion = 'ogrenci-v1';
   const studentRegistrationEnabled = window.KovanStudentRegistrationEnabled === true;
   const teamLists = ['projects', 'inventory', 'competitions'];
-  const roles = ['viewer', 'admin', 'owner'];
+  const studentLists = ['inventory', 'competitions', 'materialKits'];
+  const roles = ['student', 'viewer', 'admin', 'owner'];
+  const assignmentsCollection = 'kovanOgrenciAtamalari';
+  const tasksCollection = 'kovanOgrenciGorevleri';
+  const requestsCollection = 'kovanMalzemeTalepleri';
   const encoder = new TextEncoder();
 
   let connection;
@@ -47,19 +51,35 @@
     return /^[^\s@/]+@gmail\.com$/i.test(email ?? '');
   }
 
-  async function watch(onAccess, onRevision, onError, onSignInError) {
+  async function registrationIsOpen() {
+    if (!studentRegistrationEnabled) return false;
+    const { store, root } = await connect();
+    const snapshot = await store.getDocFromServer(store.doc(root, 'ogrenciAyarlar', 'kayit'));
+    return snapshot.data()?.enabled === true;
+  }
+
+  async function setRegistrationOpen(enabled) {
+    const { store, root } = await connect();
+    if (!studentRegistrationEnabled) throw new Error('kovan/student-registration-closed');
+    await store.setDoc(store.doc(root, 'ogrenciAyarlar', 'kayit'), { enabled });
+  }
+
+  async function watch(onAccess, onRevision, onError, onSignInError, onStudentAssignments) {
     const { auth, authSdk, store, root } = await connect();
     await authSdk.getRedirectResult(auth).catch(onSignInError);
     let stopRole;
     let stopRegistration;
     let stopRevision;
+    let stopAssignments;
     authSdk.onAuthStateChanged(auth, user => {
       stopRole?.();
       stopRegistration?.();
       stopRevision?.();
+      stopAssignments?.();
       stopRole = undefined;
       stopRegistration = undefined;
       stopRevision = undefined;
+      stopAssignments = undefined;
       const verified = Boolean(user?.email && user.emailVerified);
       onAccess(user, null, verified);
       if (!verified) return;
@@ -68,14 +88,24 @@
         if (snap.metadata.fromCache || snap.metadata.hasPendingWrites) return;
         stopRegistration?.();
         stopRevision?.();
+        stopAssignments?.();
         stopRegistration = undefined;
         stopRevision = undefined;
+        stopAssignments = undefined;
         const role = snap.data()?.role;
         if (roles.includes(role)) {
           onAccess(user, role, false);
           stopRevision = store.onSnapshot(root, { includeMetadataChanges: true }, info => {
             if (!info.metadata.fromCache && !info.metadata.hasPendingWrites) onRevision();
           }, accessError);
+          if (role === 'student') {
+            const studentAssignments = store.collection(root, 'ogrenciAlanlari', user.email.toLowerCase(), assignmentsCollection);
+            stopAssignments = store.onSnapshot(studentAssignments, { includeMetadataChanges: true }, assignments => {
+              if (!assignments.metadata.fromCache && !assignments.metadata.hasPendingWrites) {
+                onStudentAssignments(assignments.docs.map(doc => doc.id));
+              }
+            }, accessError);
+          }
         } else if (isStudentGmail(user.email)) {
           onAccess(user, null, true);
           stopRegistration = store.onSnapshot(store.doc(root, 'ogrenciKayitlari', user.uid), { includeMetadataChanges: true }, registration => {
@@ -121,9 +151,10 @@
     return snapshot.docs.map(doc => ({ ...doc.data(), uid: doc.id }));
   }
 
-  async function reviewStudentRegistration(uid, approved) {
+  async function reviewStudentRegistration(uid, approved, projectId) {
     const { store, db, root } = await connect();
     const ref = store.doc(root, 'ogrenciKayitlari', uid);
+    const key = projectId ? await rowId('projects', { id: projectId }) : '';
     return store.runTransaction(db, async transaction => {
       const registration = await transaction.get(ref);
       if (!registration.exists()) return false;
@@ -132,7 +163,14 @@
         if (!application.noticeVersion) throw new Error('kovan/student-form');
         const member = store.doc(root, 'uyeler', application.email);
         const membership = await transaction.get(member);
-        if (!roles.includes(membership.data()?.role)) transaction.set(member, { role: 'viewer' });
+        const currentRole = membership.data()?.role;
+        const assignment = key ? projectAssignment(store, root, application.email, key) : null;
+        const linked = assignment ? await transaction.get(assignment) : null;
+        if (!currentRole || currentRole === 'viewer') transaction.set(member, { role: 'student' });
+        if (assignment && !linked.exists()) {
+          if (currentRole && !['viewer', 'student'].includes(currentRole)) throw new Error('kovan/student-role');
+          transaction.set(assignment, { createdAt: store.serverTimestamp() });
+        }
       }
       transaction.delete(ref);
       return true;
@@ -140,6 +178,7 @@
   }
 
   function collectionsFor(role) {
+    if (role === 'student') return studentLists;
     return role === 'viewer' ? teamLists : Object.keys(KovanData.empty());
   }
 
@@ -251,7 +290,8 @@
 
   async function setMember(email, role) {
     const { store, root } = await connect();
-    if (!/^[^\s/@]+@[^\s/@]+\.[^\s/@]+$/.test(email) || !['viewer', 'admin', null].includes(role)) {
+    if (!/^[^\s/@]+@[^\s/@]+\.[^\s/@]+$/.test(email) || !['student', 'viewer', 'admin', null].includes(role)
+      || (role === 'student' && !isStudentGmail(email))) {
       throw new Error('kovan/member');
     }
     const ref = store.doc(root, 'uyeler', email.toLowerCase());
@@ -259,8 +299,97 @@
     else await store.deleteDoc(ref);
   }
 
+  function projectAssignment(store, root, email, projectKey) {
+    return store.doc(root, 'ogrenciAlanlari', email, assignmentsCollection, projectKey);
+  }
+
+  function readAssignment(ref) {
+    return { email: ref.parent.parent.id, projectKey: ref.id };
+  }
+
+  function readWork(doc) {
+    return { ...doc.data(), id: doc.id, ...readAssignment(doc.ref.parent.parent) };
+  }
+
+  async function loadStudentWorkspace(admin) {
+    const { auth, store, db, root } = await connect();
+    const email = auth.currentUser?.email?.toLowerCase();
+    if (!email) throw new Error('kovan/no-user');
+    const read = async (ref, convert) => (await store.getDocsFromServer(ref)).docs.map(convert);
+    if (admin) {
+      const [students, assignments, tasks, requests] = await Promise.all([
+        read(store.query(store.collection(root, 'uyeler'), store.where('role', '==', 'student')), doc => doc.id),
+        read(store.collectionGroup(db, assignmentsCollection), doc => readAssignment(doc.ref)),
+        read(store.collectionGroup(db, tasksCollection), readWork),
+        read(store.collectionGroup(db, requestsCollection), readWork)
+      ]);
+      return { students: students.sort(), assignments, tasks, requests, projects: [] };
+    }
+    const assignments = await read(store.collection(root, 'ogrenciAlanlari', email, assignmentsCollection), doc => readAssignment(doc.ref));
+    const rows = await Promise.all(assignments.map(async ({ projectKey }) => {
+      const project = await store.getDocFromServer(store.doc(root, 'veri', 'projects', 'kayitlar', projectKey));
+      if (!project.exists()) return null;
+      const assignment = projectAssignment(store, root, email, projectKey);
+      const [tasks, requests] = await Promise.all([
+        read(store.collection(assignment, tasksCollection), readWork),
+        read(store.collection(assignment, requestsCollection), readWork)
+      ]);
+      return { project: { ...JSON.parse(project.data().payload), projectKey }, tasks, requests };
+    }));
+    const active = rows.filter(Boolean);
+    return {
+      assignments, students: [], projects: active.map(row => row.project),
+      tasks: active.flatMap(row => row.tasks), requests: active.flatMap(row => row.requests)
+    };
+  }
+
+  async function assignStudentProject(email, projectKey, active) {
+    const { store, db, root } = await connect();
+    const ref = projectAssignment(store, root, email, projectKey);
+    if (!active) {
+      await store.deleteDoc(ref);
+      return;
+    }
+    await store.runTransaction(db, async transaction => {
+      if (!(await transaction.get(ref)).exists()) transaction.set(ref, { createdAt: store.serverTimestamp() });
+    });
+  }
+
+  async function createStudentTask(email, projectKey, fields) {
+    const { store, root } = await connect();
+    await store.addDoc(store.collection(projectAssignment(store, root, email, projectKey), tasksCollection), {
+      ...fields, status: 'assigned', note: '', feedback: '', updatedAt: store.serverTimestamp()
+    });
+  }
+
+  async function createMaterialRequest(projectKey, fields) {
+    const { auth, store, root } = await connect();
+    const email = auth.currentUser?.email?.toLowerCase();
+    if (!email) throw new Error('kovan/no-user');
+    await store.addDoc(store.collection(projectAssignment(store, root, email, projectKey), requestsCollection), {
+      ...fields, status: 'pending', feedback: '', updatedAt: store.serverTimestamp()
+    });
+  }
+
+  async function updateStudentWork(kind, record, changes) {
+    const { auth, store, db, root } = await connect();
+    const user = auth.currentUser;
+    const collection = kind === 'task' ? tasksCollection : requestsCollection;
+    const ref = store.doc(projectAssignment(store, root, record.email, record.projectKey), collection, record.id);
+    await store.runTransaction(db, async transaction => {
+      const current = (await transaction.get(ref)).data();
+      if (auth.currentUser?.uid !== user?.uid) throw new Error('kovan/no-user');
+      if (!current || current.status !== record.status || !current.updatedAt?.isEqual(record.updatedAt)) {
+        throw new Error('kovan/conflict');
+      }
+      transaction.update(ref, { ...changes, updatedAt: store.serverTimestamp() });
+    });
+  }
+
   window.KovanCloud = {
     signIn, signOut, watch, load, save, listMembers, setMember,
-    studentRegistrationEnabled, isStudentGmail, registerStudent, listStudentRegistrations, reviewStudentRegistration
+    studentRegistrationEnabled, registrationIsOpen, setRegistrationOpen,
+    isStudentGmail, registerStudent, listStudentRegistrations, reviewStudentRegistration,
+    loadStudentWorkspace, assignStudentProject, createStudentTask, createMaterialRequest, updateStudentWork, rowId
   };
 })();

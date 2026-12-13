@@ -8,7 +8,7 @@ const files = [
   'images/apple-touch-icon.png', 'images/icon-192.png', 'images/icon-512.png',
   'images/kovan-giris-robot-ari.webp', 'images/google-g.png',
   'js/app.js', 'js/kovan-bulut.js', 'js/raporlar.js', 'js/envanter-gorselleri.js',
-  'js/yarisma-takvimi.js', 'js/data/yarisma-takvimleri.js', 'js/data/kovan-veri.js'
+  'js/yarisma-takvimi.js', 'js/ogrenci-calismalari.js', 'js/data/yarisma-takvimleri.js', 'js/data/kovan-veri.js'
 ];
 
 function readConfig(file) {

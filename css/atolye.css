@@ -22,7 +22,7 @@
   gap: clamp(6px, 1.4vw, 16px);
   min-width: 0;
   min-height: 48px;
-  width: min(78%, 60rem);
+  width: min(96%, 90rem);
   padding: 5px 16px;
   border: 1px solid var(--border-color);
   border-radius: 13px;
@@ -46,7 +46,7 @@
   gap: clamp(7px, 1.5vw, 20px);
   min-width: 0;
   color: var(--text-muted);
-  font-size: .9rem;
+  font-size: clamp(1rem, 1.45vw, 1.24rem);
 }
 
 .header-calendar-date[hidden] {
@@ -64,21 +64,13 @@
 }
 
 .header-calendar-detail {
-  display: grid;
   min-width: 0;
-  line-height: 1.2;
-  gap: 2px;
-}
-
-.header-calendar-detail strong,
-.header-calendar-detail small {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.header-calendar-detail strong {
   color: var(--text-main);
+  font-weight: 740;
+  line-height: 1.25;
 }
 
 .app-sidebar {
@@ -89,6 +81,10 @@
 
 .sidebar-nav {
   gap: 4px;
+}
+
+.sidebar-nav .sidebar-link[hidden] {
+  display: none;
 }
 
 .sidebar-group-title {
@@ -196,7 +192,7 @@
 
 @media (max-width: 768px) {
   .workspace-header {
-    grid-template-columns: 42px minmax(0, 1fr) 42px;
+    grid-template-columns: 42px minmax(0, 1fr);
   }
 
   .workspace-header .mobile-menu-btn {
@@ -223,7 +219,7 @@
   }
 
   .header-calendar-date {
-    font-size: .78rem;
+    font-size: clamp(.9rem, 2.75vw, 1.04rem);
   }
 
   .header-calendar-date time {
@@ -231,19 +227,6 @@
   }
 }
 
-@media (max-width: 480px) {
-  .header-calendar-date {
-    display: grid;
-    gap: 2px;
-    width: 100%;
-    padding-block: 3px;
-  }
-
-  .header-calendar-date time {
-    padding: 0;
-    background: transparent;
-  }
-}
 
 #admin-pin-confirmation[hidden] {
   display: none;
@@ -481,4 +464,132 @@
   .atolye-sahne::before { display: none; }
   .atolye-sahne h1,
   .atolye-sahne .section-title { color: #000; }
+}
+
+.student-workspace-heading {
+  margin-bottom: 18px;
+}
+
+.student-workspace-heading h1 {
+  margin-bottom: .6rem;
+}
+
+.student-workspace-section {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.student-workspace-section h2 {
+  font-size: clamp(1.05rem, 2vw, 1.3rem);
+}
+
+.student-workspace-section h3 {
+  font-size: 1rem;
+}
+
+.student-workspace-section p {
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.student-workspace-section pre {
+  overflow: auto;
+  padding: 12px;
+  background: var(--bg-card-inner);
+  border-radius: 8px;
+}
+
+.student-workspace-fields {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr));
+}
+
+.student-workspace-section label {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  color: var(--text-main);
+  font-size: .86rem;
+  font-weight: 650;
+}
+
+.student-workspace-section .form-control {
+  width: 100%;
+  min-width: 0;
+}
+
+.student-workspace-form {
+  display: grid;
+  justify-items: start;
+  gap: 9px;
+}
+
+.student-workspace-form > label,
+.student-workspace-form > .student-workspace-fields {
+  width: 100%;
+}
+
+.student-workspace-entry {
+  display: grid;
+  gap: 7px;
+  padding: 12px;
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  background: var(--bg-card-inner);
+}
+
+.student-workspace-entry-title,
+.student-workspace-list li {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+
+.student-workspace-entry-title span,
+.student-workspace-count {
+  padding: 3px 8px;
+  border-radius: 7px;
+  background: var(--bg-card);
+  color: var(--text-muted);
+  font-size: .77rem;
+  font-weight: 750;
+}
+
+.student-workspace-entry-title [data-state="review"],
+.student-workspace-entry-title [data-state="pending"],
+.student-calendar-change {
+  border-inline-start: 3px solid var(--accent-amber);
+}
+
+.student-workspace-entry-title [data-state="done"],
+.student-workspace-entry-title [data-state="returned"] {
+  border-inline-start: 3px solid var(--accent-emerald);
+}
+
+.student-workspace-list {
+  display: grid;
+  gap: 5px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.student-workspace-list li {
+  padding-block: 5px;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.student-workspace-list time,
+.student-calendar-change time {
+  color: var(--accent-cyan);
+  font-weight: 700;
+}
+
+.student-calendar-change {
+  padding: 6px 9px;
+  background: var(--bg-card);
+  border-radius: 7px;
 }

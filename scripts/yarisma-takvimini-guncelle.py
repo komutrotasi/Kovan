@@ -524,6 +524,36 @@ def previous_snapshot():
     return {"version": SCHEMA, "programs": {}}
 
 
+def calendar_changes(current, previous):
+    if not previous:
+        return []
+    cutoff = (TODAY - timedelta(days=45)).isoformat()
+    today = TODAY.isoformat()
+    changes = [entry for entry in previous.get("changes", [])
+               if entry["announced"] >= cutoff and entry["date"] >= today]
+    def key(item):
+        return item.get("competition", ""), turkish(item["title"])
+
+    old_events = {key(item): item for item in previous["events"]}
+    for item in current["events"]:
+        when = item.get("end", item["start"])
+        if when < today:
+            continue
+        old = old_events.get(key(item))
+        fields = ("start", "end", "startTime", "endTime")
+        if old and all(item.get(field) == old.get(field) for field in fields):
+            continue
+        previous_date = old.get("end", old["start"]) if old else None
+        title = " · ".join(part for part in (*key(item)[:1], item["title"]) if part)
+        changes = [entry for entry in changes if entry["title"] != title]
+        changes.insert(0, {
+            "title": title, "date": when, "previous": previous_date, "announced": today,
+            "time": item.get("endTime") or item.get("startTime"),
+            "previousTime": (old.get("endTime") or old.get("startTime")) if old else None,
+        })
+    return changes[:25]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
@@ -538,6 +568,9 @@ def main():
             current = loader(last)
             count = len(current["events"])
             print(f"{key}: {count} takvim kaydı, {len(current['conditions'])} şartname bağlantısı")
+            changes = calendar_changes(current, last)
+            if changes:
+                current["changes"] = changes
             current["publishedOn"] = last.get("publishedOn")
             if current != last:
                 current["publishedOn"] = TODAY.isoformat()

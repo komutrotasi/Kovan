@@ -24,7 +24,7 @@
   
   <!-- App Style -->
   <link rel="stylesheet" href="css/style.css?v=guncel-takvim">
-  <link rel="stylesheet" href="css/atolye.css?v=guncel-takvim">
+  <link rel="stylesheet" href="css/atolye.css?v=ogrenci-calismalari">
   <link rel="stylesheet" href="css/giris.css">
   
   <script src="js/kovan-bulut-ayar.js" data-yerel-oturum></script>
@@ -125,17 +125,22 @@
       <nav class="sidebar-nav" aria-label="Atölye bölümleri">
         <div class="sidebar-group-title">Atölye</div>
         
-        <button class="sidebar-link active" data-tab="dashboard" onclick="app.switchTab('dashboard')" aria-current="page">
+        <button class="sidebar-link" data-tab="student-workspace" onclick="app.switchTab('student-workspace')" hidden>
+          <img class="sidebar-icon" src="images/menu-3b/takim.webp" alt="" width="36" height="36">
+          <span class="sidebar-text">Çalışma Alanım</span>
+        </button>
+
+        <button class="sidebar-link active" data-tab="dashboard" data-regular-navigation onclick="app.switchTab('dashboard')" aria-current="page">
           <img class="sidebar-icon" src="images/menu-3b/genel-bakis.webp" alt="" width="36" height="36">
           <span class="sidebar-text">Genel Bakış</span>
         </button>
 
-        <button class="sidebar-link" data-tab="projects" onclick="app.switchTab('projects')">
+        <button class="sidebar-link" data-tab="projects" data-regular-navigation onclick="app.switchTab('projects')">
           <img class="sidebar-icon" src="images/menu-3b/projeler.webp" alt="" width="36" height="36">
           <span class="sidebar-text">Robotik Projeler</span>
         </button>
 
-        <button class="sidebar-link" data-tab="tasks" onclick="app.switchTab('tasks')">
+        <button class="sidebar-link" data-tab="tasks" data-regular-navigation onclick="app.switchTab('tasks')">
           <img class="sidebar-icon" src="images/menu-3b/gorevler.webp" alt="" width="36" height="36">
           <span class="sidebar-text">Görev Panosu</span>
         </button>
@@ -150,7 +155,7 @@
           <span class="sidebar-text">Malzeme Dolabı</span>
         </button>
 
-        <button class="sidebar-link" data-tab="students" onclick="app.switchTab('students')">
+        <button class="sidebar-link" data-tab="students" data-regular-navigation onclick="app.switchTab('students')">
           <img class="sidebar-icon" src="images/menu-3b/takim.webp" alt="" width="36" height="36">
           <span class="sidebar-text">Öğrenciler ve Takım</span>
         </button>
@@ -186,6 +191,7 @@
       <main class="main-wrapper" id="workshop-content" tabindex="-1">
         <!-- TAB 1: DASHBOARD -->
         <section id="tab-dashboard" class="tab-content active"></section>
+        <section id="tab-student-workspace" class="tab-content" aria-label="Öğrenci çalışma alanı"></section>
 
         <!-- TAB 2: PROJECTS -->
         <section id="tab-projects" class="tab-content"></section>
@@ -895,10 +901,11 @@
   </script>
   <script src="js/data/kovan-veri.js"></script>
   <script src="js/data/yarisma-takvimleri.js?v=guncel-takvim"></script>
-  <script src="js/yarisma-takvimi.js?v=guncel-takvim"></script>
+  <script src="js/yarisma-takvimi.js?v=ogrenci-calismalari"></script>
   <script src="js/raporlar.js"></script>
-  <script src="js/kovan-bulut.js"></script>
+  <script src="js/kovan-bulut.js?v=ogrenci-calismalari"></script>
   <script src="js/envanter-gorselleri.js"></script>
-  <script src="js/app.js?v=guncel-takvim"></script>
+  <script src="js/ogrenci-calismalari.js?v=ogrenci-calismalari"></script>
+  <script src="js/app.js?v=ogrenci-calismalari"></script>
 </body>
 </html>

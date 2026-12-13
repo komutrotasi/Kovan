@@ -120,6 +120,33 @@ const KovanCalendar = (() => {
     });
   }
 
+  function forProject(eventIds, now = new Date()) {
+    const currentMinute = turkeyMinute(now);
+    const today = currentMinute.slice(0, 10);
+    const official = [
+      ['teknosel', ['program:teknosel-ortaokul', 'program:teknosel-lise']],
+      ['meb-robot', ['program:meb-robot']],
+      ['teknofest', ['program:teknofest']],
+      ['robokaratay', ['program:robokaratay-ortaokul', 'program:robokaratay-lise']],
+      ['tubitak-4006', ['program:tubitak-4006']]
+    ];
+    const ids = new Set(official
+      .filter(([, targets]) => targets.some(id => eventIds.includes(id)))
+      .map(([id]) => id));
+    return programs.filter(program => ids.has(program.id)).map(program => ({
+      label: program.label,
+      conditions: program.conditions ?? [],
+      changes: (Array.isArray(program.changes) ? program.changes : [])
+        .filter(change => isDate(change.date) && change.date >= today).slice(0, 5),
+      entries: program.events.filter(event => `${event.end ?? event.start}T${event.endTime ?? '23:59'}` >= currentMinute)
+        .map(event => ({
+          date: event.end && (event.start < today || ['Başvuru', 'Teslim'].includes(event.kind)) ? event.end : event.start,
+          title: event.title, competition: event.competition
+        }))
+        .sort((a, b) => a.date.localeCompare(b.date)).slice(0, 6)
+    }));
+  }
+
   function eventList(entries) {
     const list = element('ol', 'calendar-timeline');
     for (const { program, event } of entries) {
@@ -310,5 +337,5 @@ const KovanCalendar = (() => {
     container.replaceChildren(heading, filters, output);
   }
 
-  return { render, upcomingDates, loadUpdates };
+  return { render, upcomingDates, loadUpdates, forProject };
 })();

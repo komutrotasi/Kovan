@@ -9,6 +9,7 @@ class AtolyeProApp {
     this.THEME_KEY = 'kovanTheme';
     this.ADMIN_PIN_KEY = 'kovan_admin_pin';
     this.cloud = window.KovanCloud;
+    this.studentWorkspace = this.cloud ? new KovanStudentWorkspace(this) : null;
     this.cloudPending = Boolean(this.cloud);
     this.cloudSnapshot = { data: KovanData.empty(), revision: 0, initialized: false };
     this.data = this.loadData();
@@ -153,9 +154,9 @@ class AtolyeProApp {
 
     const badge = document.getElementById('admin-status-badge');
     if (badge) {
-      if (this.cloud && this.cloudRole === 'viewer') {
+      if (this.cloud && ['student', 'viewer'].includes(this.cloudRole)) {
         badge.className = 'mode-badge visitor';
-        badge.textContent = 'Ekip Üyesi';
+        badge.textContent = this.cloudRole === 'student' ? 'Öğrenci' : 'Ekip Üyesi';
       } else if (this.isAdmin) {
         badge.className = 'mode-badge admin';
         badge.innerHTML = '🔑 Yönetici Modu';
@@ -179,6 +180,12 @@ class AtolyeProApp {
       const cabinet = document.querySelector('[data-tab="cabinet"]');
       if (cabinet) cabinet.classList.toggle('admin-only', this.cloudRole !== 'viewer');
     }
+    const workspace = document.querySelector('[data-tab="student-workspace"]');
+    workspace.hidden = !this.cloudRole || this.cloudRole === 'viewer';
+    workspace.querySelector('.sidebar-text').textContent = this.isAdmin ? 'Öğrenci Çalışmaları' : 'Çalışma Alanım';
+    document.querySelectorAll('[data-regular-navigation]').forEach(button => {
+      button.hidden = this.cloudRole === 'student';
+    });
   }
 
   handleAdminMenuAction() {
@@ -321,6 +328,9 @@ class AtolyeProApp {
         () => {
           this.cloudAuthMessage = 'Google girişi tamamlanamadı. Yeniden dene.';
           this.renderCloudAccess();
+        },
+        keys => {
+          this.studentWorkspace.updateStudentAssignments(keys);
         }
       ).catch(() => this.setCloudAccess(null, null, false, null, true));
       return;
@@ -362,6 +372,8 @@ class AtolyeProApp {
     this.cloudConnectionError = error;
     this.isAdmin = role === 'admin' || role === 'owner';
     if (accessChanged) {
+      this.studentWorkspace.reset();
+      this.cloudRegistrationOpen = false;
       this.cloudAccessVersion = (this.cloudAccessVersion ?? 0) + 1;
       this.cloudLoaded = false;
       this.cloudSnapshot = { data: KovanData.empty(), revision: 0, initialized: false };
@@ -369,6 +381,7 @@ class AtolyeProApp {
       this.currentProjectId = null;
       this.closeAllModals();
       if (!this.isAdmin && this.activeTab !== 'calendar' && this.activeTab !== 'settings') this.switchTab('calendar');
+      if (role === 'student') this.switchTab('student-workspace');
     }
     if (role && document.documentElement.classList.contains('kovan-oturum-ekrani')) {
       document.documentElement.classList.remove('kovan-oturum-ekrani');
@@ -378,6 +391,13 @@ class AtolyeProApp {
     }
     this.renderCloudAccess();
     this.render();
+    if (user && !role && !pending && !error && this.cloud.studentRegistrationEnabled) {
+      void this.cloud.registrationIsOpen().then(open => {
+        if (this.cloudUser !== user || this.cloudRole) return;
+        this.cloudRegistrationOpen = open;
+        this.renderCloudAccess();
+      }).catch(() => {});
+    }
   }
 
   showCloudAccess() {
@@ -392,7 +412,7 @@ class AtolyeProApp {
     const registration = this.cloudRegistration;
     const submitted = Boolean(registration?.noticeVersion);
     const gmail = user?.emailVerified && this.cloud.isStudentGmail(user.email);
-    const registrationEnabled = this.cloud.studentRegistrationEnabled;
+    const registrationEnabled = Boolean(this.cloudRegistrationOpen);
     const formVisible = registrationEnabled && gmail && !this.cloudRole && !pending && !submitted && !error;
     const controls = {
       signin: !user && !pending && !error,
@@ -419,7 +439,7 @@ class AtolyeProApp {
     document.getElementById('cloud-access-status').textContent = busy[this.cloudAuthAction] ?? this.cloudAuthMessage ?? (
       error ? 'Google oturumu veya atölye erişimi doğrulanamadı.'
         : pending ? 'Google oturumu kontrol ediliyor…'
-        : !user ? (registrationEnabled ? 'Öğrenci başvurusu için Gmail hesabınla giriş yap.' : 'Ekibine erişmek için Google ile giriş yap. Öğrenci başvuruları şu anda kapalı.')
+        : !user ? (this.cloud.studentRegistrationEnabled ? 'Gmail hesabınla giriş yap.' : 'Ekibine erişmek için Google ile giriş yap. Öğrenci başvuruları şu anda kapalı.')
         : submitted ? `${user.email} için öğrenci başvurun atölye sahibinin onayını bekliyor.`
         : !registrationEnabled ? 'Bu hesabın atölyeye erişimi yok. Öğrenci başvuruları şu anda kapalı.'
         : gmail ? `Doğrulanan Gmail adresi ${user.email}. ${registration ? 'Başvurunu tamamlamak için formu doldur.' : 'Formu gönderdiğinde atölye sahibi başvurunu inceleyecek.'}`
@@ -481,9 +501,10 @@ class AtolyeProApp {
       this.cloudLoaded = true;
       this.cloudSnapshot = snapshot;
       this.data = this.loadData();
+      if (this.activeTab === 'student-workspace') void this.studentWorkspace.refresh();
       const requestedTab = this.pendingAdminTab;
       this.pendingAdminTab = null;
-      if (requestedTab && (this.isAdmin || ['dashboard', 'projects', 'cabinet'].includes(requestedTab))) {
+      if (requestedTab && (this.isAdmin || (role === 'viewer' && ['dashboard', 'projects', 'cabinet'].includes(requestedTab)))) {
         this.switchTab(requestedTab);
       }
       if (this.cloudProjectLink) {
@@ -503,6 +524,8 @@ class AtolyeProApp {
   async refreshOfficialCalendar() {
     if (!await KovanCalendar.loadUpdates()) return;
     if (this.activeTab === 'calendar') KovanCalendar.render(document.getElementById('calendar-view'));
+    if (this.activeTab === 'student-workspace') this.studentWorkspace.renderPreparation();
+    if (this.activeTab === 'project-detail') this.renderProjectDetailView();
     this.refreshCompetitionDates();
   }
 
@@ -540,10 +563,7 @@ class AtolyeProApp {
       const detail = [entry?.program, entry?.detail].filter(Boolean).join(' · ');
       header.innerHTML = entry ? `
         <time datetime="${date.date}">${date.label}</time>
-        <span class="header-calendar-detail">
-          <strong>${this.escapeHtml(entry.title)}</strong>
-          ${detail ? `<small>${this.escapeHtml(detail)}</small>` : ''}
-        </span>` : '';
+        <span class="header-calendar-detail">${this.escapeHtml([entry.title, detail].filter(Boolean).join(' · '))}</span>` : '';
       header.hidden = !date;
       const button = header.parentElement;
       const description = entry ? [date.label, entry.title, detail].filter(Boolean).join(' · ') : '';
@@ -922,7 +942,8 @@ class AtolyeProApp {
     if (this.cloud) {
       const publicTabs = ['calendar', 'settings', 'tools'];
       const memberTabs = ['dashboard', 'projects', 'cabinet', 'project-detail'];
-      if (!this.isAdmin && !publicTabs.includes(tabId) && !(this.cloudRole === 'viewer' && memberTabs.includes(tabId))) {
+      if (!this.isAdmin && !publicTabs.includes(tabId) && !(this.cloudRole === 'viewer' && memberTabs.includes(tabId))
+        && !(this.cloudRole === 'student' && tabId === 'student-workspace')) {
         this.pendingAdminTab = tabId;
         if (this.cloudRole) this.showToast('Bu bölüm için erişim izni gerekiyor.', 'warning');
         else this.openAdminLoginModal();
@@ -936,6 +957,7 @@ class AtolyeProApp {
     }
 
     this.activeTab = tabId;
+    if (tabId === 'student-workspace') void this.studentWorkspace?.refresh();
     document.querySelectorAll('.nav-tab, .sidebar-link').forEach(tab => {
       tab.classList.remove('active');
       tab.removeAttribute('aria-current');
@@ -964,6 +986,9 @@ class AtolyeProApp {
     this.updateAdminUI();
     
     switch (this.activeTab) {
+      case 'student-workspace':
+        this.studentWorkspace?.render();
+        break;
       case 'dashboard':
         this.renderDashboard();
         break;
@@ -3843,6 +3868,8 @@ class AtolyeProApp {
         </div>
       </div>
 
+      ${this.studentWorkspace && this.isAdmin ? this.studentWorkspace.preparation(project) : ''}
+
       <!-- SUB-TAB CONTENT PANEL -->
       <div id="workspace-tab-content">
         ${this.renderWorkspaceSubTabContent(project, tasks, completedTasks, students, bom, devlog, weeklySteps, codeSnippet, codeLanguage, codeLink)}
@@ -4730,7 +4757,7 @@ class AtolyeProApp {
   }
 
   renderCloudAccount() {
-    const roleNames = { owner: 'Sahip', admin: 'Yönetici', viewer: 'Ekip üyesi' };
+    const roleNames = { owner: 'Sahip', admin: 'Yönetici', viewer: 'Ekip üyesi', student: 'Öğrenci' };
     const role = roleNames[this.cloudRole] ?? 'Ziyaretçi';
     return `<section class="card">
       <h2>Google hesabı</h2>
@@ -4747,6 +4774,7 @@ class AtolyeProApp {
             <label>Google hesabı <input class="form-control" name="email" type="email" required></label>
             <label>Rol <select class="form-control" name="role">
               <option value="viewer">Ekip üyesi</option>
+              <option value="student">Öğrenci</option>
               <option value="admin">Yönetici</option>
             </select></label>
             <button type="submit" class="btn btn-primary">Erişim ver</button>
@@ -4756,6 +4784,11 @@ class AtolyeProApp {
         </details>
         <details>
           <summary>Öğrenci başvuruları</summary>
+          ${this.cloud.studentRegistrationEnabled ? `
+            <div class="inline-actions">
+              <button type="button" class="btn btn-secondary" onclick="app.setStudentRegistrationOpen(this, true)">Başvuruları aç</button>
+              <button type="button" class="btn btn-secondary" onclick="app.setStudentRegistrationOpen(this, false)">Başvuruları kapat</button>
+            </div>` : '<p>Başvuru formu, Kovan’ın aydınlatma metni taslak olduğu sürece kapalıdır.</p>'}
           <button type="button" class="btn btn-secondary" onclick="app.refreshCloudStudentRegistrations()">Bekleyen başvuruları göster</button>
           <div id="cloud-student-registrations" aria-live="polite"></div>
         </details>` : ''}
@@ -4769,7 +4802,7 @@ class AtolyeProApp {
       const members = await this.cloud.listMembers();
       const container = document.getElementById('cloud-members');
       if (!container || this.cloudUser !== user || this.cloudRole !== 'owner') return;
-      const names = { owner: 'Sahip', admin: 'Yönetici', viewer: 'Ekip üyesi' };
+      const names = { owner: 'Sahip', admin: 'Yönetici', viewer: 'Ekip üyesi', student: 'Öğrenci' };
       container.innerHTML = members.map(({ email, role }) => `<div class="compact-row">
         <span>${this.escapeHtml(email)} · ${this.escapeHtml(names[role] ?? 'Bilinmeyen rol')}</span>
         ${role === 'owner' ? '' : `<button type="button" class="btn btn-danger" data-email="${this.escapeHtml(email)}"
@@ -4795,6 +4828,12 @@ class AtolyeProApp {
           <p>${this.escapeHtml(email)}</p>
         </div>
         <div class="inline-actions">
+          ${noticeVersion && this.data.projects.length ? `<label>İlk proje
+            <select class="form-control" data-registration-project>
+              <option value="">Sonra ata</option>
+              ${this.data.projects.map(project => `<option value="${this.escapeHtml(project.id)}">${this.escapeHtml(project.title)}</option>`).join('')}
+            </select>
+          </label>` : ''}
           ${noticeVersion ? '<button type="button" class="btn btn-primary" onclick="app.reviewCloudStudent(this, true)">Onayla</button>' : ''}
           <button type="button" class="btn btn-danger" onclick="app.reviewCloudStudent(this, false)">Reddet</button>
         </div>
@@ -4812,15 +4851,29 @@ class AtolyeProApp {
     buttons.forEach(control => { control.disabled = true; });
     const user = this.cloudUser;
     try {
-      const reviewed = await this.cloud.reviewStudentRegistration(row.dataset.uid, approved);
+      const projectId = row.querySelector('[data-registration-project]')?.value;
+      const reviewed = await this.cloud.reviewStudentRegistration(row.dataset.uid, approved, projectId);
       if (this.cloudUser !== user || this.cloudRole !== 'owner') return;
-      if (reviewed) this.showToast(approved ? 'Öğrenciye ekip erişimi verildi.' : 'Başvuru reddedildi ve form kaydı silindi.', 'success');
+      if (reviewed) this.showToast(approved ? 'Başvuru onaylandı. Öğrenci hesabı açıldı.' : 'Başvuru reddedildi ve form kaydı silindi.', 'success');
       await this.refreshCloudStudentRegistrations();
       if (approved && document.getElementById('cloud-members')?.hasChildNodes()) void this.refreshCloudMembers();
     } catch {
       if (this.cloudUser === user && this.cloudRole === 'owner') this.showToast('Başvuru sonuçlandırılamadı. Yeniden dene.', 'warning');
     } finally {
       buttons.forEach(control => { control.disabled = false; });
+    }
+  }
+
+  async setStudentRegistrationOpen(button, enabled) {
+    if (this.cloudRole !== 'owner' || button.disabled) return;
+    button.disabled = true;
+    try {
+      await this.cloud.setRegistrationOpen(enabled);
+      this.showToast(enabled ? 'Öğrenci başvuruları açıldı.' : 'Öğrenci başvuruları kapatıldı.', 'success');
+    } catch {
+      this.showToast('Başvuru ayarı kaydedilemedi.', 'warning');
+    } finally {
+      button.disabled = false;
     }
   }
 
