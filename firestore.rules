@@ -7,8 +7,35 @@ service cloud.firestore {
         && request.auth.token.email_verified == true;
     }
 
+    function memberPath(email) {
+      return /databases/$(database)/documents/kovan/atolye/uyeler/$(email);
+    }
+
+    function rosterPath() {
+      return /databases/$(database)/documents/kovan/atolye/ogrenciAyarlar/ekip;
+    }
+
+    function schoolPath() {
+      return /databases/$(database)/documents/kovan/atolye/ogrenciAyarlar/okul;
+    }
+
+    function erasurePath(email) {
+      return /databases/$(database)/documents/kovan/atolye/okulSilmeBekleyen/$(email);
+    }
+
+    function schoolOpen() {
+      return exists(schoolPath()) && get(schoolPath()).data.enabled == true;
+    }
+
+    function activeSchoolAccount(email) {
+      return schoolOpen() && exists(rosterPath()) && email in get(rosterPath()).data.emails;
+    }
+
     function role() {
-      return get(/databases/$(database)/documents/kovan/atolye/uyeler/$(request.auth.token.email.lower())).data.role;
+      let email = request.auth.token.email.lower();
+      let account = get(memberPath(email)).data;
+      return account.role == 'owner' || (account.get('school', false) && activeSchoolAccount(email))
+        ? account.role : '';
     }
 
     function member() {
@@ -65,21 +92,10 @@ service cloud.firestore {
         && row.position is int && row.position >= 0;
     }
 
-    function validStudentRegistration(uid) {
-      let form = request.resource.data;
-      return hasGoogleAccount()
-        && get(/databases/$(database)/documents/kovan/atolye/ogrenciAyarlar/kayit).data.enabled == true
-        && request.auth.uid == uid
-        && request.auth.token.email.lower().matches('[^@/[:space:]]+@gmail[.]com')
-        && !exists(/databases/$(database)/documents/kovan/atolye/uyeler/$(request.auth.token.email.lower()))
-        && form.keys().hasOnly(['email', 'fullName', 'classSection', 'noticeVersion', 'createdAt'])
-        && form.email == request.auth.token.email.lower()
-        && form.fullName is string && form.fullName.size() <= 100
-        && form.fullName.matches('[^[:space:]].*[^[:space:]]')
-        && form.classSection is string && form.classSection.size() <= 16
-        && form.classSection.matches('[^[:space:]].*[^[:space:]]')
-        && form.noticeVersion == 'ogrenci-v1'
-        && form.createdAt == request.time;
+    function validRoster() {
+      let data = request.resource.data;
+      return data.keys().hasOnly(['emails']) && data.emails is list
+        && data.emails.size() <= 10 && data.emails.toSet().size() == data.emails.size();
     }
 
     function revisionChanged() {
@@ -111,35 +127,54 @@ service cloud.firestore {
 
       match /uyeler/{email} {
         allow get: if hasGoogleAccount() && (email == request.auth.token.email.lower() || owner());
-        allow list: if owner() || (administrator() && resource.data.role == 'student');
+        allow list: if owner() || (administrator() && resource.data.role == 'student' && resource.data.school == true);
         allow create, update: if owner()
-          && request.resource.data.keys().hasOnly(['role'])
+          && schoolOpen()
+          && !existsAfter(erasurePath(email))
+          && email in getAfter(rosterPath()).data.emails
+          && request.resource.data.keys().hasOnly(['role', 'school'])
+          && request.resource.data.school == true
           && request.resource.data.role in ['student', 'viewer', 'admin']
           && (resource == null || resource.data.role != 'owner');
         allow delete: if owner() && resource.data.role != 'owner';
       }
 
       match /ogrenciKayitlari/{uid} {
-        allow get: if owner() || (hasGoogleAccount() && request.auth.uid == uid);
-        allow list: if owner();
-        allow create: if validStudentRegistration(uid);
-        allow update: if resource.data.keys().hasOnly(['email', 'createdAt'])
-          && request.resource.data.email == resource.data.email
-          && validStudentRegistration(uid);
+        allow read, delete: if owner();
+      }
+
+      match /ogrenciAyarlar/okul {
+        allow get: if hasGoogleAccount();
+      }
+
+      match /ogrenciAyarlar/ekip {
+        allow get: if owner();
+        allow create: if owner() && schoolOpen() && validRoster();
+        allow update: if owner() && validRoster()
+          && (schoolOpen() || request.resource.data.emails.hasOnly(resource.data.emails));
+      }
+
+      match /okulSilmeBekleyen/{email} {
+        allow get: if owner();
+        allow create: if owner() && !existsAfter(memberPath(email))
+          && request.resource.data.keys().hasOnly(['reference', 'startedAt'])
+          && request.resource.data.reference.matches('[0-9a-f-]{36}')
+          && request.resource.data.startedAt == request.time;
         allow delete: if owner();
       }
 
-      match /ogrenciAyarlar/kayit {
-        allow get: if hasGoogleAccount();
-        allow create, update: if owner()
-          && request.resource.data.keys().hasOnly(['enabled'])
-          && request.resource.data.enabled is bool;
+      match /okulSilmeIslemleri/{id} {
+        allow read: if owner();
+        allow create: if owner() && id.matches('[0-9a-f-]{36}')
+          && request.resource.data.keys().hasOnly(['startedAt', 'completedAt'])
+          && request.resource.data.startedAt is timestamp && request.resource.data.startedAt <= request.time
+          && request.resource.data.completedAt == request.time;
       }
 
       match /ogrenciAlanlari/{email}/kovanOgrenciAtamalari/{key} {
         allow read: if administrator() || studentAccount(email);
         allow create: if administrator() && exists(projectPath(key))
-          && getAfter(/databases/$(database)/documents/kovan/atolye/uyeler/$(email)).data.role == 'student'
+          && activeSchoolAccount(email) && get(memberPath(email)).data.role == 'student'
           && request.resource.data.keys().hasOnly(['createdAt'])
           && request.resource.data.createdAt == request.time;
         allow delete: if administrator();
@@ -147,7 +182,7 @@ service cloud.firestore {
         match /kovanOgrenciGorevleri/{id} {
           allow read: if administrator() || assignedStudent(email, key);
           allow create: if administrator() && exists(projectAssignment(email, key))
-            && exists(projectPath(key))
+            && exists(projectPath(key)) && activeSchoolAccount(email) && get(memberPath(email)).data.role == 'student'
             && request.resource.data.keys().hasOnly(['title', 'description', 'deadline', 'category', 'status', 'note', 'feedback', 'updatedAt'])
             && text(request.resource.data.title, 1, 140)
             && text(request.resource.data.description, 0, 1000)
@@ -162,12 +197,13 @@ service cloud.firestore {
               && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['note', 'status', 'updatedAt'])
               && request.resource.data.status in ['working', 'review']
               && text(request.resource.data.note, request.resource.data.status == 'review' ? 1 : 0, 1000))
-            || (administrator()
+            || (administrator() && activeSchoolAccount(email)
               && resource.data.status == 'review'
               && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['feedback', 'status', 'updatedAt'])
               && request.resource.data.status in ['done', 'changes']
               && text(request.resource.data.feedback, request.resource.data.status == 'changes' ? 1 : 0, 1000))
           );
+          allow delete: if owner();
         }
 
         match /kovanMalzemeTalepleri/{id} {
@@ -189,6 +225,7 @@ service cloud.firestore {
             && ((resource.data.status == 'pending' && request.resource.data.status in ['approved', 'denied'])
               || (resource.data.status == 'approved' && request.resource.data.status in ['issued', 'denied'])
               || (resource.data.status == 'issued' && request.resource.data.status == 'returned'));
+          allow delete: if owner();
         }
       }
 

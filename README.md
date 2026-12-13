@@ -45,7 +45,7 @@
 * **Arayüz:** Modern Semantic HTML5, Vanilla CSS3 (Custom Properties / Design Tokens)
 * **Mantık:** Vanilla JavaScript (ES6+), Modüler DOM API
 * **Veri:** Yerel sürümde `kovan` tarayıcı kaydı, bulut sürümünde Cloud Firestore ve Firebase Authentication
-* **Tipografi:** Google Fonts (Inter)
+* **Tipografi:** Sistem yazı tipleri
 * **İkonografi:** FontAwesome 6 Free
 
 ---
@@ -96,13 +96,11 @@ kovan/
 4. Firebase’in web uygulaması ayarlarını JSON olarak kaydedin ve `node bulut-yayini-hazirla.js firebase-web.json` komutunu çalıştırın. Girdi olarak web uygulamasının `apiKey`, `authDomain`, `projectId` ve `appId` alanlarını kullanın. **dist/kovan-bulut** çıktısını önce test adresinde yayınlayın. Cloudflare Pages paketindeki `_worker.js`, Firebase oturum uçlarını yayın alan adından sunar. Başka bir barındırma hizmeti kullanıyorsanız `/__/auth/` ve `/__/firebase/init.json` isteklerini aynı yolla `https://PROJE_KIMLIGI.firebaseapp.com` adresine ters vekille iletin veya Firebase Hosting’in oturum uçlarını kullanın. [Cloudflare Pages Worker kurulumu](https://developers.cloudflare.com/pages/functions/advanced-mode/)
 5. Sahip hesabıyla giriş yapın. **Veri ve Raporlar → İlk yedeği buluta aktar** ile güncel JSON yedeğini bir kez aktarın. Envanteri ve proje tahsislerini karşılaştırın. Ekip üyelerine **Ayarlar → Ekip erişimi** bölümünden Google hesabına göre görüntüleme veya yönetici yetkisi verin.
 
-Öğrenciler Gmail ile giriş yaptıktan sonra ad, soyad, sınıf ve şube bilgilerini forma yazar. Doğrulanmış Gmail adresi otomatik eklenir. Atölye sahibi **Sistem Ayarları → Google hesabı → Öğrenci başvuruları** üzerinden ilk projeyi seçebilir ve başvuruyu onaylayabilir. Onay, hesaba **Öğrenci** rolü verir. Sonuçlandırılan form kaydı silinir. Sahip mevcut bir Gmail hesabına **Ekip erişimi** bölümünden doğrudan **Öğrenci** rolü de verebilir.
-
-[Kovan’ın KVKK sayfası](kvkk.html) taslak durumundayken öğrenci başvurusu kapalı kalır. Kovan’ın başvuru bilgileri kesinleştiğinde metni tamamlayın, `kovan-kvkk-durumu` değerini `yayin` yapın ve paketi güncel Firestore kurallarıyla yayımlayın. Sahip hesabından **Öğrenci başvuruları → Başvuruları aç** düğmesine basın.
+Kovan, okulun seçtiği en fazla 10 ekip hesabının kullandığı ücretsiz bir robotik eğitim projesidir. Erişim, **Sistem Ayarları → Google hesabı → Okul ekibi erişimi** üzerinden tanımlanır. Yeni ekip erişimi için kurum onaylı aydınlatma metni ve Firebase okul ayarı gerekir. Hesap yönetimi, veri imhası ve kurumun hazırlayacağı belgeler [Yasal Süreçler](YASAL-SURECLER.md) dosyasında açıklanır.
 
 **Öğrenci Çalışmaları** ekranından öğretmen bir Gmail hesabını projeye atar, proje veya yarışma raporu görevi verir, teslimi onaylar veya geri bildirimle düzeltme ister. Öğrenci **Çalışma Alanım** ekranından atamalarına erişir, ilerleme notunu gönderir ve malzeme veya kit ister. Öğretmen talebi onaylar ve teslim ile iadeyi kaydeder. Stok miktarını etkileyen tahsis ve iade işlemleri **Malzeme Dolabı** üzerinden yürütülür. Yarışma Hazırlığı bölümünde proje takvimi, şartnameler, rapor görevleri ve resmî tarih değişiklikleri görünür.
 
-Test adresinde aynı sekmede Google’a gidiş ve Kovan’a dönüşü, Gmail kaydının onay beklemesini, atölye sahibi onayından sonra ekip erişiminin açılmasını ve çıkışı doğrulayın. Ardından bağımsız paketi Kovan’ın canlı adresine alın. İlk veri aktarımı aynı Firestore projesinde daha önce tamamlandıysa canlı adreste tekrar aktarım yapmayın.
+Test ortamında Google oturum dönüşünü, okul ekibi yetkilerini, 10 hesap sınırını, proje erişimini ve çıkışı örnek hesaplarla doğrulayın. Ardından bağımsız paketi Kovan’ın canlı adresine alın. İlk veri aktarımı aynı Firestore projesinde daha önce tamamlandıysa canlı adreste tekrar aktarım yapmayın.
 
 ## VS Code ve otomatik yayın
 

@@ -29,16 +29,15 @@ function readConfig(file) {
 function packageSite(config, output) {
   const authHost = `${config.projectId}.firebaseapp.com`;
   const notice = fs.readFileSync(path.join(__dirname, 'kvkk.html'), 'utf8');
-  const registrationEnabled = config.projectId.startsWith('demo-')
-    || notice.includes('<meta name="kovan-kvkk-durumu" content="yayin">');
+  const schoolAccessReady = notice.includes('<meta name="kovan-kvkk-durumu" content="yayin">');
   const policy = [
     "default-src 'self'",
     "base-uri 'self'",
     "object-src 'none'",
     "script-src 'self' 'unsafe-inline' https://www.gstatic.com https://apis.google.com",
     "connect-src 'self' https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.googleapis.com",
-    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com",
-    "font-src 'self' data: https://fonts.gstatic.com https://cdnjs.cloudflare.com",
+    "style-src 'self' 'unsafe-inline'",
+    "font-src 'self' data:",
     "img-src 'self' data: blob:",
     "frame-src 'self' https://accounts.google.com"
   ].join('; ');
@@ -54,7 +53,7 @@ function packageSite(config, output) {
     fs.cpSync(path.join(__dirname, folder), path.join(output, folder), { recursive: true });
   }
   fs.writeFileSync(path.join(output, 'js/kovan-bulut-ayar.js'),
-    `window.KovanFirebaseConfig = ${JSON.stringify(config, null, 2)};\nwindow.KovanFirebaseConfig.authDomain = window.location.host;\nwindow.KovanStudentRegistrationEnabled = ${registrationEnabled};\n`, 'utf8');
+    `window.KovanFirebaseConfig = ${JSON.stringify(config, null, 2)};\nwindow.KovanFirebaseConfig.authDomain = window.location.host;\nwindow.KovanSchoolAccessReady = ${schoolAccessReady};\n`, 'utf8');
   fs.writeFileSync(path.join(output, '_routes.json'),
     JSON.stringify({ version: 1, include: ['/__/auth/*', '/__/firebase/init.json'], exclude: [] }, null, 2) + '\n', 'utf8');
   fs.writeFileSync(path.join(output, '_worker.js'), `export default {
@@ -81,9 +80,9 @@ function packageSite(config, output) {
 };
 `, 'utf8');
   fs.writeFileSync(path.join(output, '_headers'),
-    `/*\n  Content-Security-Policy: ${policy}\n  Cross-Origin-Opener-Policy: same-origin-allow-popups\n/yarisma-takvimi.json\n  Cache-Control: no-cache\n`, 'utf8');
+    `/*\n  Content-Security-Policy: ${policy}\n  Cross-Origin-Opener-Policy: same-origin-allow-popups\n  X-Robots-Tag: noindex\n/yarisma-takvimi.json\n  Cache-Control: no-cache\n`, 'utf8');
   fs.writeFileSync(path.join(output, '.htaccess'),
-    `<IfModule mod_headers.c>\n  Header set Content-Security-Policy "${policy}"\n  Header set Cross-Origin-Opener-Policy "same-origin-allow-popups"\n</IfModule>\n`, 'utf8');
+    `<IfModule mod_headers.c>\n  Header set Content-Security-Policy "${policy}"\n  Header set Cross-Origin-Opener-Policy "same-origin-allow-popups"\n  Header set X-Robots-Tag "noindex"\n</IfModule>\n`, 'utf8');
 }
 
 try {

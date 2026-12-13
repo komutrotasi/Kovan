@@ -254,7 +254,7 @@ class KovanStudentWorkspace {
         ${studentCanEdit || teacherCanReview ? `
           <form class="student-workspace-form" data-workspace-form="task" data-record="${this.esc(row.id)}" data-project="${this.esc(row.projectKey)}" data-student="${this.esc(row.email)}">
             <label>${teacher ? 'Geri bildirim' : 'İlerleme notu'}
-              <textarea class="form-control" name="note" rows="2" maxlength="1000">${studentCanEdit ? this.esc(row.note) : ''}</textarea>
+              <textarea class="form-control" name="note" rows="2" maxlength="1000" placeholder="Yalnızca robotik çalışmasıyla ilgili bilgi yaz.">${studentCanEdit ? this.esc(row.note) : ''}</textarea>
             </label>
             <div class="inline-actions">
               ${teacher ? this.button('Tamamlandı olarak onayla', 'done') + this.button('Düzeltme iste', 'changes', 'secondary')
@@ -275,7 +275,7 @@ class KovanStudentWorkspace {
         </select></label>
         <label>Adet<input class="form-control" name="qty" type="number" min="1" max="999" value="1" required></label>
       </div>
-      <label>Talep notu<textarea class="form-control" name="note" rows="2" maxlength="500"></textarea></label>
+      <label>Talep notu<textarea class="form-control" name="note" rows="2" maxlength="500" placeholder="Malzemenin çalışmada nasıl kullanılacağını yaz."></textarea></label>
       ${this.button('Talebi gönder', 'create')}
     </form>`;
   }

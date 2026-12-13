@@ -3,8 +3,8 @@
   if (!config) return;
 
   const SDK_URL = 'https://www.gstatic.com/firebasejs/13.4.0/';
-  const studentNoticeVersion = 'ogrenci-v1';
-  const studentRegistrationEnabled = window.KovanStudentRegistrationEnabled === true;
+  const schoolAccessReady = window.KovanSchoolAccessReady === true;
+  const schoolTeamLimit = 10;
   const teamLists = ['projects', 'inventory', 'competitions'];
   const studentLists = ['inventory', 'competitions', 'materialKits'];
   const roles = ['student', 'viewer', 'admin', 'owner'];
@@ -47,134 +47,64 @@
     await authSdk.signOut(auth);
   }
 
-  function isStudentGmail(email) {
-    return /^[^\s@/]+@gmail\.com$/i.test(email ?? '');
-  }
-
-  async function registrationIsOpen() {
-    if (!studentRegistrationEnabled) return false;
-    const { store, root } = await connect();
-    const snapshot = await store.getDocFromServer(store.doc(root, 'ogrenciAyarlar', 'kayit'));
-    return snapshot.data()?.enabled === true;
-  }
-
-  async function setRegistrationOpen(enabled) {
-    const { store, root } = await connect();
-    if (!studentRegistrationEnabled) throw new Error('kovan/student-registration-closed');
-    await store.setDoc(store.doc(root, 'ogrenciAyarlar', 'kayit'), { enabled });
-  }
-
   async function watch(onAccess, onRevision, onError, onSignInError, onStudentAssignments) {
     const { auth, authSdk, store, root } = await connect();
     await authSdk.getRedirectResult(auth).catch(onSignInError);
-    let stopRole;
-    let stopRegistration;
-    let stopRevision;
-    let stopAssignments;
+    let stopAccount = () => {};
     authSdk.onAuthStateChanged(auth, user => {
-      stopRole?.();
-      stopRegistration?.();
-      stopRevision?.();
-      stopAssignments?.();
-      stopRole = undefined;
-      stopRegistration = undefined;
-      stopRevision = undefined;
-      stopAssignments = undefined;
+      stopAccount();
+      stopAccount = () => {};
       const verified = Boolean(user?.email && user.emailVerified);
       onAccess(user, null, verified);
       if (!verified) return;
-      const accessError = () => onAccess(user, null, false, null, true);
-      stopRole = store.onSnapshot(store.doc(root, 'uyeler', user.email.toLowerCase()), { includeMetadataChanges: true }, snap => {
-        if (snap.metadata.fromCache || snap.metadata.hasPendingWrites) return;
-        stopRegistration?.();
+
+      const email = user.email.toLowerCase();
+      let account;
+      let policy;
+      let activeRole;
+      let stopRevision;
+      let stopAssignments;
+      const accessError = () => {
         stopRevision?.();
         stopAssignments?.();
-        stopRegistration = undefined;
-        stopRevision = undefined;
-        stopAssignments = undefined;
-        const role = snap.data()?.role;
-        if (roles.includes(role)) {
-          onAccess(user, role, false);
-          stopRevision = store.onSnapshot(root, { includeMetadataChanges: true }, info => {
-            if (!info.metadata.fromCache && !info.metadata.hasPendingWrites) onRevision();
-          }, accessError);
-          if (role === 'student') {
-            const studentAssignments = store.collection(root, 'ogrenciAlanlari', user.email.toLowerCase(), assignmentsCollection);
-            stopAssignments = store.onSnapshot(studentAssignments, { includeMetadataChanges: true }, assignments => {
-              if (!assignments.metadata.fromCache && !assignments.metadata.hasPendingWrites) {
-                onStudentAssignments(assignments.docs.map(doc => doc.id));
-              }
-            }, accessError);
-          }
-        } else if (isStudentGmail(user.email)) {
-          onAccess(user, null, true);
-          stopRegistration = store.onSnapshot(store.doc(root, 'ogrenciKayitlari', user.uid), { includeMetadataChanges: true }, registration => {
-            if (!registration.metadata.fromCache && !registration.metadata.hasPendingWrites) {
-              onAccess(user, null, false, registration.data() ?? null);
-            }
-          }, accessError);
-        } else {
-          onAccess(user, null, false);
-        }
+        activeRole = undefined;
+        onAccess(user, null, false, true);
+      };
+      const listen = (ref, next) => store.onSnapshot(ref, { includeMetadataChanges: true }, snapshot => {
+        if (!snapshot.metadata.fromCache && !snapshot.metadata.hasPendingWrites) next(snapshot);
       }, accessError);
-    }, onError);
-  }
-
-  async function registerStudent(application) {
-    if (!studentRegistrationEnabled) throw new Error('kovan/student-registration-closed');
-    const fullName = application.fullName.trim();
-    const classSection = application.classSection.trim();
-    if (fullName.length < 2 || fullName.length > 100 || classSection.length < 2 || classSection.length > 16) {
-      throw new Error('kovan/student-form');
-    }
-    const { auth, store, db, root } = await connect();
-    const user = auth.currentUser;
-    if (!user?.emailVerified || !isStudentGmail(user.email)) throw new Error('kovan/student-gmail');
-    const email = user.email.toLowerCase();
-    const member = store.doc(root, 'uyeler', email);
-    const ref = store.doc(root, 'ogrenciKayitlari', user.uid);
-    return store.runTransaction(db, async transaction => {
-      const [registration, membership] = await Promise.all([transaction.get(ref), transaction.get(member)]);
-      if (auth.currentUser?.uid !== user.uid) throw new Error('kovan/no-user');
-      if (membership.exists()) return null;
-      const previous = registration.data();
-      if (previous?.noticeVersion) return previous;
-      const form = { email, fullName, classSection, noticeVersion: studentNoticeVersion };
-      transaction.set(ref, { ...form, createdAt: store.serverTimestamp() });
-      return form;
-    });
-  }
-
-  async function listStudentRegistrations() {
-    const { store, root } = await connect();
-    const snapshot = await store.getDocsFromServer(store.collection(root, 'ogrenciKayitlari'));
-    return snapshot.docs.map(doc => ({ ...doc.data(), uid: doc.id }));
-  }
-
-  async function reviewStudentRegistration(uid, approved, projectId) {
-    const { store, db, root } = await connect();
-    const ref = store.doc(root, 'ogrenciKayitlari', uid);
-    const key = projectId ? await rowId('projects', { id: projectId }) : '';
-    return store.runTransaction(db, async transaction => {
-      const registration = await transaction.get(ref);
-      if (!registration.exists()) return false;
-      if (approved) {
-        const application = registration.data();
-        if (!application.noticeVersion) throw new Error('kovan/student-form');
-        const member = store.doc(root, 'uyeler', application.email);
-        const membership = await transaction.get(member);
-        const currentRole = membership.data()?.role;
-        const assignment = key ? projectAssignment(store, root, application.email, key) : null;
-        const linked = assignment ? await transaction.get(assignment) : null;
-        if (!currentRole || currentRole === 'viewer') transaction.set(member, { role: 'student' });
-        if (assignment && !linked.exists()) {
-          if (currentRole && !['viewer', 'student'].includes(currentRole)) throw new Error('kovan/student-role');
-          transaction.set(assignment, { createdAt: store.serverTimestamp() });
+      function updateRole() {
+        if (account === undefined || policy === undefined) return;
+        const candidate = account?.role;
+        const role = candidate === 'owner' || (policy && account?.school && roles.includes(candidate)) ? candidate : null;
+        if (role === activeRole) return;
+        activeRole = role;
+        stopRevision?.();
+        stopAssignments?.();
+        onAccess(user, role, false);
+        if (!role) return;
+        stopRevision = listen(root, onRevision);
+        if (role === 'student') {
+          const assignments = store.collection(root, 'ogrenciAlanlari', email, assignmentsCollection);
+          stopAssignments = listen(assignments, snapshot => onStudentAssignments(snapshot.docs.map(doc => doc.id)));
         }
       }
-      transaction.delete(ref);
-      return true;
-    });
+      const stopRole = listen(store.doc(root, 'uyeler', email), snapshot => {
+        account = snapshot.data() ?? null;
+        updateRole();
+      });
+      const stopPolicy = schoolAccessReady ? listen(store.doc(root, 'ogrenciAyarlar', 'okul'), snapshot => {
+        policy = snapshot.data()?.enabled === true;
+        updateRole();
+      }) : () => {};
+      if (!schoolAccessReady) policy = false;
+      stopAccount = () => {
+        stopRole();
+        stopPolicy();
+        stopRevision?.();
+        stopAssignments?.();
+      };
+    }, onError);
   }
 
   function collectionsFor(role) {
@@ -282,21 +212,112 @@
     });
   }
 
-  async function listMembers() {
-    const { store, root } = await connect();
-    const snapshot = await store.getDocsFromServer(store.collection(root, 'uyeler'));
-    return snapshot.docs.map(doc => ({ email: doc.id, role: doc.data().role }));
+  function schoolEmail(email) {
+    const value = String(email ?? '').trim().toLowerCase();
+    if (!/^[^\s/@]+@[^\s/@]+\.[^\s/@]+$/.test(value) || value.length > 254) throw new Error('kovan/member');
+    return value;
   }
 
-  async function setMember(email, role) {
+  async function schoolTeamStatus() {
     const { store, root } = await connect();
-    if (!/^[^\s/@]+@[^\s/@]+\.[^\s/@]+$/.test(email) || !['student', 'viewer', 'admin', null].includes(role)
-      || (role === 'student' && !isStudentGmail(email))) {
-      throw new Error('kovan/member');
+    const [policy, roster, accounts] = await Promise.all([
+      store.getDocFromServer(store.doc(root, 'ogrenciAyarlar', 'okul')),
+      store.getDocFromServer(store.doc(root, 'ogrenciAyarlar', 'ekip')),
+      store.getDocsFromServer(store.collection(root, 'uyeler'))
+    ]);
+    const emails = roster.data()?.emails ?? [];
+    return {
+      open: schoolAccessReady && policy.data()?.enabled === true,
+      count: emails.length,
+      members: accounts.docs.map(doc => ({
+        email: doc.id, role: doc.data().role, school: doc.data().school === true && emails.includes(doc.id)
+      }))
+    };
+  }
+
+  async function setMember(value, role, erase = false) {
+    const email = schoolEmail(value);
+    const { store, db, root } = await connect();
+    if (!['student', 'viewer', 'admin', null].includes(role)) throw new Error('kovan/member');
+    if (role && !schoolAccessReady) throw new Error('kovan/school-closed');
+    const ref = store.doc(root, 'uyeler', email);
+    const roster = store.doc(root, 'ogrenciAyarlar', 'ekip');
+    const policy = store.doc(root, 'ogrenciAyarlar', 'okul');
+    const erasure = store.doc(root, 'okulSilmeBekleyen', email);
+    const reference = erase ? crypto.randomUUID() : '';
+
+    return store.runTransaction(db, async transaction => {
+      const [current, team, approval, pending] = await Promise.all([
+        transaction.get(ref), transaction.get(roster), transaction.get(policy), transaction.get(erasure)
+      ]);
+      if (current.data()?.role === 'owner') throw new Error('kovan/member');
+      const emails = new Set(team.data()?.emails ?? []);
+      if (role) {
+        if (pending.exists()) throw new Error('kovan/erasure-active');
+        if (approval.data()?.enabled !== true) throw new Error('kovan/school-closed');
+        emails.add(email);
+        if (emails.size > schoolTeamLimit) throw new Error('kovan/team-limit');
+        transaction.set(roster, { emails: [...emails].sort() });
+        transaction.set(ref, { role, school: true });
+      } else {
+        if (emails.delete(email)) transaction.set(roster, { emails: [...emails] });
+        if (current.exists()) transaction.delete(ref);
+        if (erase && !pending.exists()) transaction.set(erasure, { reference, startedAt: store.serverTimestamp() });
+      }
+      return erase ? pending.data()?.reference ?? reference : null;
+    });
+  }
+
+  async function personalSchoolRecords(value) {
+    const email = schoolEmail(value);
+    const { store, db, root } = await connect();
+    const [membership, applications, assignments, tasks, requests] = await Promise.all([
+      store.getDocFromServer(store.doc(root, 'uyeler', email)),
+      store.getDocsFromServer(store.query(store.collection(root, 'ogrenciKayitlari'), store.where('email', '==', email))),
+      store.getDocsFromServer(store.collection(root, 'ogrenciAlanlari', email, assignmentsCollection)),
+      ...[tasksCollection, requestsCollection].map(kind => store.getDocsFromServer(store.collectionGroup(db, kind)))
+    ]);
+    const owned = docs => docs.filter(doc => readWork(doc).email === email);
+    return { email, membership, applications: applications.docs, assignments: assignments.docs,
+      tasks: owned(tasks.docs), requests: owned(requests.docs) };
+  }
+
+  async function exportPersonalSchoolRecords(email) {
+    const { membership, ...records } = await personalSchoolRecords(email);
+    const serialize = (docs, work = false) => docs.map(doc => ({
+      id: doc.id, ...doc.data(),
+      ...(work ? { projectKey: doc.ref.parent.parent.id } : {})
+    }));
+    return {
+      email: records.email, membership: membership.data() ?? null,
+      applications: serialize(records.applications), assignments: serialize(records.assignments),
+      tasks: serialize(records.tasks, true), requests: serialize(records.requests, true)
+    };
+  }
+
+  async function erasePersonalSchoolRecords(value) {
+    const email = schoolEmail(value);
+    const reference = await setMember(email, null, true);
+    const records = await personalSchoolRecords(email);
+    const { store, db, root } = await connect();
+    const pending = store.doc(root, 'okulSilmeBekleyen', email);
+    const docs = [...records.tasks, ...records.requests, ...records.applications, ...records.assignments];
+    for (let start = 0; start < docs.length; start += 400) {
+      const group = docs.slice(start, start + 400);
+      await store.runTransaction(db, async transaction => {
+        if ((await transaction.get(pending)).data()?.reference !== reference) return;
+        group.forEach(record => transaction.delete(record.ref));
+      });
     }
-    const ref = store.doc(root, 'uyeler', email.toLowerCase());
-    if (role) await store.setDoc(ref, { role });
-    else await store.deleteDoc(ref);
+    return store.runTransaction(db, async transaction => {
+      const current = (await transaction.get(pending)).data();
+      if (current?.reference !== reference) return null;
+      transaction.set(store.doc(root, 'okulSilmeIslemleri', current.reference), {
+        startedAt: current.startedAt, completedAt: store.serverTimestamp()
+      });
+      transaction.delete(pending);
+      return current.reference;
+    });
   }
 
   function projectAssignment(store, root, email, projectKey) {
@@ -318,7 +339,7 @@
     const read = async (ref, convert) => (await store.getDocsFromServer(ref)).docs.map(convert);
     if (admin) {
       const [students, assignments, tasks, requests] = await Promise.all([
-        read(store.query(store.collection(root, 'uyeler'), store.where('role', '==', 'student')), doc => doc.id),
+        read(store.query(store.collection(root, 'uyeler'), store.where('role', '==', 'student'), store.where('school', '==', true)), doc => doc.id),
         read(store.collectionGroup(db, assignmentsCollection), doc => readAssignment(doc.ref)),
         read(store.collectionGroup(db, tasksCollection), readWork),
         read(store.collectionGroup(db, requestsCollection), readWork)
@@ -387,9 +408,8 @@
   }
 
   window.KovanCloud = {
-    signIn, signOut, watch, load, save, listMembers, setMember,
-    studentRegistrationEnabled, registrationIsOpen, setRegistrationOpen,
-    isStudentGmail, registerStudent, listStudentRegistrations, reviewStudentRegistration,
+    signIn, signOut, watch, load, save, schoolTeamStatus, setMember, schoolAccessReady,
+    exportPersonalSchoolRecords, erasePersonalSchoolRecords,
     loadStudentWorkspace, assignStudentProject, createStudentTask, createMaterialRequest, updateStudentWork, rowId
   };
 })();
