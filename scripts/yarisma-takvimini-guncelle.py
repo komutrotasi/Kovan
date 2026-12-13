@@ -548,6 +548,7 @@ def calendar_changes(current, previous):
         changes = [entry for entry in changes if entry["title"] != title]
         changes.insert(0, {
             "title": title, "date": when, "previous": previous_date, "announced": today,
+            "start": item["start"], "previousStart": old["start"] if old else None,
             "time": item.get("endTime") or item.get("startTime"),
             "previousTime": (old.get("endTime") or old.get("startTime")) if old else None,
         })

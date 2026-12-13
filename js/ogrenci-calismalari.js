@@ -117,6 +117,10 @@ class KovanStudentWorkspace {
       : '';
   }
 
+  dateRange(start, end, time) {
+    return `${start && start !== end ? this.time(start) + ' – ' : ''}${this.time(end)} ${this.esc(time)}`.trim();
+  }
+
   changeSelection(event) {
     if (event.target.matches('[data-workspace-project]')) {
       this.projectKey = event.target.value;
@@ -342,7 +346,8 @@ class KovanStudentWorkspace {
             <h3><strong>${this.esc(program.label)}</strong></h3>
             ${program.changes.map(change => `<p class="student-calendar-change">
               <strong>${change.previous ? 'Tarih güncellendi' : 'Yeni takvim kaydı'}</strong> ${this.esc(change.title)}
-              · ${change.previous ? `<s>${this.time(change.previous)} ${this.esc(change.previousTime)}</s> → ` : ''}${this.time(change.date)} ${this.esc(change.time)}
+              · ${change.previous ? `<s>${this.dateRange(change.previousStart, change.previous, change.previousTime)}</s> → ` : ''}
+              ${this.dateRange(change.start, change.date, change.time)}
             </p>`).join('')}
             <ul class="student-workspace-list">${program.entries.map(item => `
               <li>${this.time(item.date)}<strong>${this.esc(item.title)}</strong>${item.competition ? `<span>${this.esc(item.competition)}</span>` : ''}</li>`).join('')}</ul>
