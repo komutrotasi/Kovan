@@ -51,7 +51,7 @@ function packageSite(config, output) {
     fs.mkdirSync(path.dirname(target), { recursive: true });
     fs.copyFileSync(path.join(__dirname, file), target);
   }
-  for (const folder of ['images/atolye-3b', 'envanter']) {
+  for (const folder of ['images/atolye-3b', 'images/menu-3b', 'envanter']) {
     fs.cpSync(path.join(__dirname, folder), path.join(output, folder), { recursive: true });
   }
   fs.writeFileSync(path.join(output, 'js/kovan-bulut-ayar.js'),

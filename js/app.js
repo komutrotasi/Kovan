@@ -19,6 +19,8 @@ class AtolyeProApp {
     this.isAdmin = !this.cloud && (sessionStorage.getItem('atolye_pro_is_admin') === 'true' || sessionStorage.getItem('kovan_admin_auth') === 'true');
     this.loginAttempts = 0;
     this.loginLockout = false;
+    this.competitionDateIndex = 0;
+    this.competitionRotationPaused = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
     // Saha Testi Kronometre Durumu
     this.stopwatchTime = 0;
@@ -174,11 +176,6 @@ class AtolyeProApp {
       }
     }
     if (this.cloud) {
-      const action = document.getElementById('account-action');
-      if (action) {
-        action.title = this.cloudRole ? 'Oturumu kapat' : 'Google hesabı';
-        action.setAttribute('aria-label', action.title);
-      }
       const cabinet = document.querySelector('[data-tab="cabinet"]');
       if (cabinet) cabinet.classList.toggle('admin-only', this.cloudRole !== 'viewer');
     }
@@ -303,10 +300,7 @@ class AtolyeProApp {
     this.initTheme();
     this.updateAdminUI();
     this.setupEventListeners();
-    this.startCountdownTimer();
-    this.renderNotifications();
-    this.renderHeaderCompetitionTicker();
-    this.startHeaderCompetitionTicker();
+    this.startCompetitionDateRotation();
     this.render();
     if (this.cloud) {
       this.initCloudAccessMotion();
@@ -330,7 +324,6 @@ class AtolyeProApp {
     window.addEventListener('storage', event => {
       if (event.storageArea !== localStorage || event.key !== this.STORAGE_KEY) return;
       this.data = this.loadData();
-      this.renderNotifications();
       this.render();
     });
   }
@@ -503,109 +496,60 @@ class AtolyeProApp {
     }
   }
 
-  renderHeaderCompetitionTicker() {
-    const pill = document.getElementById('header-status-pill');
-    if (!pill) return;
+  refreshCompetitionDates(step = 0) {
+    const previous = this.competitionDates?.[this.competitionDateIndex]?.date;
+    this.competitionDates = KovanCalendar.upcomingDates(this.data.competitions);
+    const length = this.competitionDates.length;
+    const index = this.competitionDates.findIndex(item => item.date === previous);
+    this.competitionDateIndex = length > 0 && index >= 0
+      ? (index + step + length) % length
+      : 0;
+    this.renderCompetitionDate();
+  }
 
-    const comps = (this.data.competitions || []).slice().sort((a, b) => new Date(a.date) - new Date(b.date));
-    pill.onclick = () => this.switchTab('calendar');
-    pill.title = 'Yarışma Takvimlerine Git';
-    if (!comps.length) {
-      pill.innerHTML = `
-        <span style="font-size: 0.88rem; font-weight: 700; color: var(--primary); display: flex; align-items: center; gap: 6px;">
-          📅 <span>Yarışma Takvimleri</span>
-        </span>
-      `;
+  startCompetitionDateRotation() {
+    setInterval(() => {
+      if (document.hidden || this.competitionRotationPaused) return;
+      if (document.querySelector('#header-status-pill:focus, #dashboard-competition:focus-within')) return;
+      if (window.matchMedia('(hover: hover)').matches &&
+          document.querySelector('#header-status-pill:hover, #dashboard-competition:hover')) return;
+      this.refreshCompetitionDates(1);
+    }, 7000);
+  }
+
+  toggleCompetitionRotation() {
+    this.competitionRotationPaused = !this.competitionRotationPaused;
+    this.renderCompetitionDate();
+  }
+
+  renderCompetitionDate() {
+    const date = this.competitionDates[this.competitionDateIndex];
+    const entry = date?.entries[0];
+    const header = document.getElementById('header-calendar-date');
+    const title = entry ? this.escapeHtml(entry.program || entry.title) : '';
+    if (header) {
+      header.innerHTML = date ? `<time datetime="${date.date}">${date.shortLabel}</time><span>${title}</span>` : '';
+      header.hidden = !date;
+    }
+
+    const panel = document.getElementById('dashboard-competition-date');
+    if (!panel) return;
+    const controls = document.getElementById('competition-date-controls');
+    controls.hidden = this.competitionDates.length < 2;
+    document.getElementById('competition-date-pause').textContent = this.competitionRotationPaused ? 'Oynat' : 'Duraklat';
+    panel.setAttribute('aria-live', this.competitionRotationPaused ? 'polite' : 'off');
+
+    if (!entry) {
+      panel.textContent = 'Yaklaşan yarışma tarihi yok.';
       return;
     }
-
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-
-    const activeIndex = (this.headerTickerIndex || 0) % comps.length;
-
-    pill.innerHTML = comps.map((comp, idx) => {
-      const compDate = new Date(comp.date);
-      compDate.setHours(0, 0, 0, 0);
-      const diffTime = compDate - today;
-      const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-
-      let badgeHtml = '';
-      if (diffDays < 0) {
-        badgeHtml = '<span class="ticker-badge" style="background: rgba(100, 116, 139, 0.15); color: var(--text-dim);">✅ Tamamlandı</span>';
-      } else if (diffDays === 0) {
-        badgeHtml = '<span class="ticker-badge" style="background: rgba(16, 185, 129, 0.15); color: var(--accent-emerald);">🏁 Bugün Yarışma Günü!</span>';
-      } else {
-        badgeHtml = `<span class="ticker-badge">⏳ ${diffDays} Gün Kaldı (${this.formatDateTR(comp.date)})</span>`;
-      }
-
-      return `
-        <div class="ticker-slide ${idx === activeIndex ? 'active' : ''}">
-          <span style="font-size: 0.88rem; font-weight: 700; color: var(--text-main); display: flex; align-items: center; gap: 8px; white-space: nowrap;">
-            🏆 <strong style="color: var(--primary);">${this.escapeHtml(comp.title)}</strong> ${badgeHtml}
-          </span>
-        </div>
-      `;
-    }).join('');
-
-    setTimeout(() => this.adjustHeaderTickerWidth(), 30);
-  }
-
-  adjustHeaderTickerWidth() {
-    const pill = document.getElementById('header-status-pill');
-    if (!pill) return;
-    const activeSlide = pill.querySelector('.ticker-slide.active');
-    if (!activeSlide) return;
-    const contentSpan = activeSlide.querySelector('span');
-    if (contentSpan) {
-      const measuredWidth = contentSpan.getBoundingClientRect().width || contentSpan.scrollWidth;
-      const targetWidth = Math.min(Math.max(Math.ceil(measuredWidth) + 44, 280), 650);
-      pill.style.width = `${targetWidth}px`;
-    }
-  }
-
-  startHeaderCompetitionTicker() {
-    if (this.headerTickerTimer) clearInterval(this.headerTickerTimer);
-
-    const pill = document.getElementById('header-status-pill');
-    if (!pill) return;
-
-    if (this.headerTickerIndex === undefined) {
-      this.headerTickerIndex = 0;
-    }
-
-    this.adjustHeaderTickerWidth();
-
-    this.headerTickerTimer = setInterval(() => {
-      const slides = pill.querySelectorAll('.ticker-slide');
-      if (!slides || slides.length <= 1) return;
-
-      this.headerTickerIndex = (this.headerTickerIndex + 1) % slides.length;
-
-      slides.forEach((slide, i) => {
-        if (i === this.headerTickerIndex) {
-          slide.classList.add('active');
-        } else {
-          slide.classList.remove('active');
-        }
-      });
-
-      this.adjustHeaderTickerWidth();
-    }, 3800);
-  }
-
-  startHeaderStatCarousel() {
-    const container = document.getElementById('header-stat-carousel');
-    if (!container) return;
-    const slides = container.querySelectorAll('.stat-carousel-slide');
-    if (!slides || slides.length === 0) return;
-
-    let currentSlide = 0;
-    setInterval(() => {
-      slides[currentSlide].classList.remove('active');
-      currentSlide = (currentSlide + 1) % slides.length;
-      slides[currentSlide].classList.add('active');
-    }, 3500);
+    const remaining = date.daysUntil ? `${date.daysUntil} gün kaldı` : 'Bugün';
+    const additional = date.entries.length - 1;
+    panel.innerHTML = `
+      <time datetime="${date.date}">${date.label}</time>
+      <h2>${this.escapeHtml(entry.title)}</h2>
+      <p>${[entry.program, remaining, additional ? `Aynı gün ${additional} kayıt daha` : '']
+        .filter(Boolean).map(text => this.escapeHtml(text)).join(' · ')}</p>`;
   }
 
   setupEventListeners() {
@@ -625,21 +569,13 @@ class AtolyeProApp {
     // Form Gönderimleri
     this.setupFormSubmissions();
 
-    // Dışarı tıklandığında hamburger menüyü ve bildirim panelini kapat
+    // Dışarı tıklandığında hamburger menüyü kapat.
     document.addEventListener('click', (e) => {
       const btn = document.getElementById('btn-hamburger');
       const menu = document.getElementById('hamburger-dropdown');
       if (menu && menu.classList.contains('active')) {
         if (btn && !btn.contains(e.target) && !menu.contains(e.target)) {
           this.closeHamburgerMenu();
-        }
-      }
-
-      const notifBtn = document.getElementById('btn-header-notifications');
-      const notifPopover = document.getElementById('notification-popover');
-      if (notifPopover && notifPopover.classList.contains('active')) {
-        if (notifBtn && !notifBtn.contains(e.target) && !notifPopover.contains(e.target)) {
-          this.closeNotificationDropdown();
         }
       }
     });
@@ -696,58 +632,9 @@ class AtolyeProApp {
     return list;
   }
 
-  renderNotifications() {
-    const listContainer = document.getElementById('notification-popover-list');
-    const badge = document.getElementById('header-unread-count');
-    const notifs = this.generateRealNotifications();
-
-    if (badge) {
-      if (notifs.length > 0 && !this.notificationsRead) {
-        badge.style.display = 'flex';
-        badge.textContent = notifs.length;
-      } else {
-        badge.style.display = 'none';
-      }
-    }
-
-    if (!listContainer) return;
-
-    if (notifs.length === 0) {
-      listContainer.innerHTML = `
-        <div style="padding: 20px; text-align: center; color: var(--text-muted); font-size: 0.85rem;">
-          ✨ Yeni bildiriminiz yok. Her şey yolunda!
-        </div>
-      `;
-      return;
-    }
-
-    listContainer.innerHTML = notifs.map(n => `
-      <div class="notification-item" onclick="app.switchTab('${n.tab}'); app.closeNotificationDropdown();">
-        <div class="notification-item-title">
-          <span>${n.icon}</span> ${this.escapeHtml(n.title)}
-        </div>
-        <div class="notification-item-desc">${this.escapeHtml(n.desc)}</div>
-      </div>
-    `).join('');
-  }
-
-  toggleNotificationDropdown(e) {
-    if (e) e.stopPropagation();
-    const popover = document.getElementById('notification-popover');
-    if (popover) {
-      popover.classList.toggle('active');
-      this.renderNotifications();
-    }
-  }
-
-  closeNotificationDropdown() {
-    const popover = document.getElementById('notification-popover');
-    if (popover) popover.classList.remove('active');
-  }
-
   markAllNotificationsRead() {
     this.notificationsRead = true;
-    this.renderNotifications();
+    this.renderSettings();
     this.showToast('Tüm bildirimler okundu işaretlendi.', 'info');
   }
 
@@ -1033,13 +920,20 @@ class AtolyeProApp {
     }
 
     this.activeTab = tabId;
-    document.querySelectorAll('.nav-tab, .sidebar-link').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.nav-tab, .sidebar-link').forEach(tab => {
+      tab.classList.remove('active');
+      tab.removeAttribute('aria-current');
+    });
     document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
 
-    const activeTabs = document.querySelectorAll(`[data-tab="${tabId}"]`);
+    const menuTab = tabId === 'project-detail' ? 'projects' : tabId;
+    const activeTabs = document.querySelectorAll(`[data-tab="${menuTab}"]`);
     const selectedContent = document.getElementById(`tab-${tabId}`);
 
-    activeTabs.forEach(tab => tab.classList.add('active'));
+    activeTabs.forEach(tab => {
+      tab.classList.add('active');
+      if (tab.classList.contains('sidebar-link')) tab.setAttribute('aria-current', 'page');
+    });
     if (selectedContent) {
       selectedContent.classList.add('active');
     }
@@ -1052,7 +946,6 @@ class AtolyeProApp {
   // 3. GENEL EKRAN YENİLEME VE RENDER MANTIGI
   render() {
     this.updateAdminUI();
-    this.renderHeaderCompetitionTicker();
     
     switch (this.activeTab) {
       case 'dashboard':
@@ -1087,6 +980,7 @@ class AtolyeProApp {
         this.renderProjectDetailView();
         break;
     }
+    this.refreshCompetitionDates();
   }
 
   renderTools() {
@@ -1430,11 +1324,6 @@ class AtolyeProApp {
     const container = document.getElementById('tab-dashboard');
     const projects = this.getFilteredProjects();
     const tasks = this.data.tasks;
-    const comps = this.data.competitions;
-
-    // En yakın yarışma geri sayım banner'ı için yarışma seç
-    const nearestComp = comps.slice().sort((a, b) => new Date(a.date) - new Date(b.date))[0];
-
     const completedTasksCount = tasks.filter(t => t.status === 'done').length;
     const taskCompletionRate = tasks.length ? Math.round((completedTasksCount / tasks.length) * 100) : 0;
     
@@ -1443,14 +1332,14 @@ class AtolyeProApp {
     container.innerHTML = `
       <header class="atolye-sahne" data-sahne="genel">
         <h1>Genel Bakış</h1>
-        <div class="hero-content">
-          <div class="hero-title">
-            <div class="atolye-hedef-bilgisi">En yakın yarışma</div>
-            <h2>${nearestComp ? this.escapeHtml(nearestComp.title) : 'Henüz yarışma eklenmedi'}</h2>
-            ${nearestComp ? `<p class="atolye-hedef-bilgisi">${[nearestComp.location, nearestComp.date].filter(Boolean).map(value => this.escapeHtml(value)).join(' · ')}</p>` : ''}
+        <section class="dashboard-competition" id="dashboard-competition" aria-label="Yaklaşan yarışma tarihleri">
+          <div id="dashboard-competition-date" class="dashboard-competition-date" aria-live="off"></div>
+          <div class="dashboard-competition-controls" id="competition-date-controls" hidden>
+            <button type="button" class="btn btn-sm btn-secondary" aria-label="Önceki tarih" onclick="app.refreshCompetitionDates(-1)">‹</button>
+            <button type="button" class="btn btn-sm btn-secondary" aria-label="Sonraki tarih" onclick="app.refreshCompetitionDates(1)">›</button>
+            <button type="button" class="btn btn-sm btn-secondary" id="competition-date-pause" onclick="app.toggleCompetitionRotation()">Duraklat</button>
           </div>
-          <div class="countdown-box" id="hero-countdown"></div>
-        </div>
+        </section>
       </header>
 
       <!-- İstatistik Metrik Kartları (2 Sütunlu Grid - SADELEŞTİRİLMİŞ) -->
@@ -1544,8 +1433,6 @@ class AtolyeProApp {
         </div>
       </div>
     `;
-
-    this.updateHeroCountdown(nearestComp ? nearestComp.date : null);
   }
 
   createProjectMiniRowHtml(project) {
@@ -1584,43 +1471,6 @@ class AtolyeProApp {
           ${task.priority === 'acil' ? '🚨 ACİL' : '🔷 NORMAL'}
         </span>
       </div>
-    `;
-  }
-
-  // Live Geri Sayım Zamanlayıcı
-  startCountdownTimer() {
-    setInterval(() => {
-      const nearestComp = this.data.competitions.slice().sort((a, b) => new Date(a.date) - new Date(b.date))[0];
-      if (nearestComp) {
-        this.updateHeroCountdown(nearestComp.date);
-      }
-    }, 1000);
-  }
-
-  updateHeroCountdown(targetDateStr) {
-    const box = document.getElementById('hero-countdown');
-    if (!box) return;
-    if (!targetDateStr) {
-      box.innerHTML = `<div style="font-size: 0.85rem; color: var(--text-muted); font-weight: 600; padding: 6px 12px; background: var(--bg-card-inner); border-radius: var(--radius-md);">📅 Takvimde aktif yarışma bekleniyor</div>`;
-      return;
-    }
-
-    const diff = new Date(targetDateStr) - new Date();
-    if (diff <= 0) {
-      box.innerHTML = `<div style="font-weight: 700; color: var(--accent-emerald);">🏁 YARIŞMA GÜNÜ GELDİ!</div>`;
-      return;
-    }
-
-    const days = Math.floor(diff / (1000 * 60 * 60 * 24));
-    const hours = Math.floor((diff / (1000 * 60 * 60)) % 24);
-    const minutes = Math.floor((diff / 1000 / 60) % 60);
-    const seconds = Math.floor((diff / 1000) % 60);
-
-    box.innerHTML = `
-      <div class="timer-unit"><div class="timer-num">${days}</div><div class="timer-label">GÜN</div></div>
-      <div class="timer-unit"><div class="timer-num">${hours}</div><div class="timer-label">SAAT</div></div>
-      <div class="timer-unit"><div class="timer-num">${minutes}</div><div class="timer-label">DK</div></div>
-      <div class="timer-unit"><div class="timer-num">${seconds}</div><div class="timer-label">SN</div></div>
     `;
   }
 
@@ -4755,7 +4605,7 @@ class AtolyeProApp {
               </h3>
               <p style="font-size: 0.85rem; color: var(--text-muted); margin-top: 2px;">Yarışma son teslim tarihleri, stok uyarıları ve yaklaşan etkinlik bildirimleri.</p>
             </div>
-            <button class="btn btn-sm btn-secondary" onclick="app.markAllNotificationsRead()">☑️ Tümünü Okundu İşaretle</button>
+            <button class="btn btn-sm btn-secondary" ${unreadCount ? '' : 'disabled'} onclick="app.markAllNotificationsRead()">Tümünü okundu işaretle</button>
           </div>
 
           <div style="display: flex; flex-direction: column; gap: 10px; max-height: 280px; overflow-y: auto;">
@@ -4815,6 +4665,7 @@ class AtolyeProApp {
             </label>
             <button type="submit" class="btn btn-primary">Kaydet</button>
           </form>
+          ${window.KovanYerelOturum ? '<button type="button" class="btn btn-secondary" onclick="app.handleAccountAction()">Kovan oturumunu kapat</button>' : ''}
         </section>
         <div class="card" style="width: 100%; border: 1px solid var(--border-color); background: var(--bg-card); padding: 20px; border-radius: var(--radius-lg);">
           <h3 style="font-size: 1.15rem; font-weight: 800; color: var(--text-main); margin-bottom: 6px;">🔑 Yönetici Erişimi & PIN Güvenliği</h3>

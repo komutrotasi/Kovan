@@ -23,8 +23,8 @@
   <link href="https://fonts.googleapis.com/css2?family=Google+Sans:wght@500&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   
   <!-- App Style -->
-  <link rel="stylesheet" href="css/style.css">
-  <link rel="stylesheet" href="css/atolye.css">
+  <link rel="stylesheet" href="css/style.css?v=takvim-3">
+  <link rel="stylesheet" href="css/atolye.css?v=takvim-3">
   <link rel="stylesheet" href="css/giris.css">
   
   <script src="js/kovan-bulut-ayar.js" data-yerel-oturum></script>
@@ -107,58 +107,13 @@
         </a>
       </div>
 
-      <!-- ORTA: CANLI HEDEF VE DURUM ROZETİ -->
-      <div class="header-status-pill" id="header-status-pill" style="cursor: pointer;" title="Yarışma Takvimlerine Git">
-        <span style="font-size: 0.88rem; font-weight: 700; color: var(--primary); display: flex; align-items: center; gap: 6px;">
-          🎯 <span id="header-nearest-comp">Yarışma Takvimi</span>
+      <button type="button" class="header-status-pill" id="header-status-pill" onclick="app.switchTab('calendar')">
+        <img src="images/menu-3b/takvim.webp" alt="" width="30" height="30">
+        <span class="header-calendar-text">
+          <span class="header-calendar-label">Yarışma Takvimi</span>
+          <span class="header-calendar-date" id="header-calendar-date"></span>
         </span>
-      </div>
-
-      <!-- SAĞ: AKSİYON İKON BUTONLARI (5'Lİ PAKET + GERÇEK BİLDİRİM PANELİ) -->
-      <div class="header-actions">
-        <button class="header-icon-btn" title="Akıllı Tahta Sunum Modu" onclick="app.togglePresentationMode()">
-          🖥️
-        </button>
-        <button class="header-icon-btn" title="Tam Ekran Modu (F11)" onclick="app.toggleFullscreen()">
-          ⛶
-        </button>
-        <button class="header-icon-btn" title="Koyu / Açık Renk Teması" onclick="app.toggleTheme()">
-          🌙
-        </button>
-
-        <!-- BİLDİRİM AÇILIR PANELİ CONTAINER -->
-        <div class="notification-popover-wrapper" style="position: relative;">
-          <button class="header-icon-btn" id="btn-header-notifications" title="Bildirimler & Canlı Uyarılar" onclick="app.toggleNotificationDropdown(event)">
-            🔔
-            <span class="notification-badge" id="header-unread-count" style="display: none;">0</span>
-          </button>
-
-          <!-- AÇILIR PANEL -->
-          <div class="notification-popover" id="notification-popover" onclick="event.stopPropagation()">
-            <div class="notification-popover-header">
-              <h4>🔔 Canlı Sistem Bildirimleri</h4>
-              <button class="btn btn-sm btn-secondary" onclick="app.markAllNotificationsRead()" style="font-size: 0.7rem; padding: 2px 6px;">
-                Tümünü Okundu İşaretle
-              </button>
-            </div>
-            <div class="notification-popover-body" id="notification-popover-list">
-              <!-- JS Canlı Uyarı ve Bildirimleri Dolduracak -->
-            </div>
-            <div class="notification-popover-footer">
-              <button class="btn btn-sm btn-secondary" style="width: 100%; font-size: 0.76rem;" onclick="app.switchTab('settings'); app.closeNotificationDropdown();">
-                ⚙️ Bildirim & Sistem Ayarları →
-              </button>
-            </div>
-          </div>
-        </div>
-
-        <button class="header-icon-btn" title="Sistem Ayarları" onclick="app.switchTab('settings')">
-          ⚙️
-        </button>
-        <button class="header-icon-btn" id="account-action" title="Çıkış Yap" onclick="app.handleAccountAction()" style="background: rgba(239, 68, 68, 0.1);">
-          🚪
-        </button>
-      </div>
+      </button>
     </div>
   </header>
 
@@ -173,7 +128,7 @@
       <!-- MENÜ ÜST BAŞLIK VE KAPATMA BUTTONU (Sadece Mobilde Görünür) -->
       <div class="sidebar-top-bar">
         <span style="font-weight: 800; font-size: 0.95rem; color: var(--text-main); display: flex; align-items: center; gap: 6px;">
-          📌 MENÜ
+          Kovan Menüsü
         </span>
         <button class="sidebar-close-btn" title="Menüyü Kapat" onclick="app.toggleMobileSidebar(false)">
           ✖
@@ -181,61 +136,62 @@
       </div>
 
       <!-- GEZİNTİ MENÜLERİ -->
-      <nav class="sidebar-nav">
-        <div class="sidebar-group-title">ANA MENÜ</div>
+      <nav class="sidebar-nav" aria-label="Atölye bölümleri">
+        <div class="sidebar-group-title">Atölye</div>
         
-        <button class="sidebar-link active" data-tab="dashboard" onclick="app.switchTab('dashboard')">
-          <span class="sidebar-icon">📊</span>
+        <button class="sidebar-link active" data-tab="dashboard" onclick="app.switchTab('dashboard')" aria-current="page">
+          <img class="sidebar-icon" src="images/menu-3b/genel-bakis.webp" alt="" width="36" height="36">
           <span class="sidebar-text">Genel Bakış</span>
         </button>
 
         <button class="sidebar-link" data-tab="projects" onclick="app.switchTab('projects')">
-          <span class="sidebar-icon">🤖</span>
-          <span class="sidebar-text">Projeler</span>
+          <img class="sidebar-icon" src="images/menu-3b/projeler.webp" alt="" width="36" height="36">
+          <span class="sidebar-text">Robotik Projeler</span>
         </button>
 
         <button class="sidebar-link" data-tab="tasks" onclick="app.switchTab('tasks')">
-          <span class="sidebar-icon">📋</span>
-          <span class="sidebar-text">Görev Panosu (Kanban)</span>
+          <img class="sidebar-icon" src="images/menu-3b/gorevler.webp" alt="" width="36" height="36">
+          <span class="sidebar-text">Görev Panosu</span>
         </button>
 
         <button class="sidebar-link" data-tab="calendar" onclick="app.switchTab('calendar')">
-          <span class="sidebar-icon" aria-hidden="true">📅</span>
-          <span class="sidebar-text">Yarışma Takvimleri</span>
+          <img class="sidebar-icon" src="images/menu-3b/takvim.webp" alt="" width="36" height="36">
+          <span class="sidebar-text">Yarışma Takvimi</span>
         </button>
 
         <button class="sidebar-link admin-only" data-tab="cabinet" onclick="app.switchTab('cabinet')">
-          <span class="sidebar-icon">📦</span>
+          <img class="sidebar-icon" src="images/menu-3b/malzeme.webp" alt="" width="36" height="36">
           <span class="sidebar-text">Malzeme Dolabı</span>
         </button>
 
         <button class="sidebar-link" data-tab="students" onclick="app.switchTab('students')">
-          <span class="sidebar-icon">🎓</span>
-          <span class="sidebar-text">Öğrenciler & Takım</span>
+          <img class="sidebar-icon" src="images/menu-3b/takim.webp" alt="" width="36" height="36">
+          <span class="sidebar-text">Öğrenciler ve Takım</span>
         </button>
 
         <button class="sidebar-link" data-tab="tools" onclick="app.switchTab('tools')">
-          <span class="sidebar-icon">🛠️</span>
-          <span class="sidebar-text">Araçlar</span>
+          <img class="sidebar-icon" src="images/menu-3b/araclar.webp" alt="" width="36" height="36">
+          <span class="sidebar-text">Atölye Araçları</span>
         </button>
 
-        <div class="sidebar-group-title" style="margin-top: 16px;">SİSTEM & AYARLAR</div>
+        <div class="sidebar-group-title sidebar-group-system">Yönetim</div>
 
         <button class="sidebar-link admin-only" data-tab="datamanager" onclick="app.switchTab('datamanager')">
-          <span class="sidebar-icon">💾</span>
+          <img class="sidebar-icon" src="images/menu-3b/raporlar.webp" alt="" width="36" height="36">
           <span class="sidebar-text">Veri ve Raporlar</span>
         </button>
 
         <button class="sidebar-link" data-tab="settings" onclick="app.switchTab('settings')">
-          <span class="sidebar-icon">⚙️</span>
+          <img class="sidebar-icon" src="images/menu-3b/ayarlar.webp" alt="" width="36" height="36">
           <span class="sidebar-text">Sistem Ayarları</span>
         </button>
       </nav>
 
-      <!-- SİDEBAR GELİŞTİRİCİ KARTI (TÜM GÖRÜNÜMLERDE SOL PANEL ALTINDA GÖRÜNÜR) -->
       <div class="sidebar-developer-card">
-        <div style="font-size: 0.82rem; font-weight: 700;">
-          <strong class="author-highlight">Zafer Ünal</strong> <span style="opacity: 0.5; margin: 0 2px;">|</span> <span class="team-highlight">Komut Rotası</span>
+        <img src="images/icon-192.png" alt="" width="34" height="34">
+        <div>
+          <strong class="author-highlight">Zafer Ünal</strong>
+          <span class="team-highlight">Komut Rotası</span>
         </div>
       </div>
 
@@ -955,10 +911,10 @@
   </script>
   <script src="js/data/kovan-veri.js"></script>
   <script src="js/data/yarisma-takvimleri.js"></script>
-  <script src="js/yarisma-takvimi.js"></script>
+  <script src="js/yarisma-takvimi.js?v=takvim-3"></script>
   <script src="js/raporlar.js"></script>
   <script src="js/kovan-bulut.js"></script>
   <script src="js/envanter-gorselleri.js"></script>
-  <script src="js/app.js"></script>
+  <script src="js/app.js?v=takvim-3"></script>
 </body>
 </html>

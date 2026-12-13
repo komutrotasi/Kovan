@@ -4,9 +4,205 @@
     var(--bg-dark);
 }
 
+#header-status-pill {
+  flex: 0 1 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 44px;
+  max-width: min(440px, 47%);
+  padding: 4px 14px 4px 8px;
+  border: 1px solid var(--border-color);
+  border-radius: 13px;
+  background: linear-gradient(135deg, var(--bg-card-inner), var(--bg-card));
+  color: var(--text-main);
+  text-align: left;
+  cursor: pointer;
+}
+
+#header-status-pill:hover {
+  border-color: var(--primary);
+}
+
+#header-status-pill img,
+.sidebar-developer-card img {
+  flex: none;
+}
+
+.header-calendar-text {
+  display: grid;
+  min-width: 0;
+  line-height: 1.28;
+}
+
+.header-calendar-label {
+  font-size: .79rem;
+  font-weight: 800;
+}
+
+.header-calendar-date {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  color: var(--text-muted);
+  font-size: .74rem;
+}
+
+.header-calendar-date[hidden] {
+  display: none;
+}
+
+.header-calendar-date time {
+  color: var(--accent-cyan);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.header-calendar-date span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-sidebar {
+  background:
+    radial-gradient(ellipse at 0 0, #45899c12, transparent 65%),
+    var(--bg-sidebar);
+}
+
+.sidebar-nav {
+  gap: 4px;
+}
+
+.sidebar-group-title {
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+
+.sidebar-group-system {
+  margin-top: 14px;
+  padding-top: 11px;
+  border-top: 1px solid var(--border-color);
+}
+
+.sidebar-link {
+  position: relative;
+  min-height: 44px;
+  gap: 10px;
+  padding: 3px 10px;
+  border: 1px solid transparent;
+  border-radius: 11px;
+  font-weight: 680;
+}
+
+.sidebar-link .sidebar-icon {
+  flex: none;
+  width: 38px;
+  height: 38px;
+  object-fit: contain;
+  padding: 1px;
+  border-radius: 9px;
+  background: radial-gradient(ellipse at 48% 38%, #699caf45, #14334816 78%);
+}
+
+.sidebar-link:hover {
+  border-color: var(--border-color);
+}
+
 .sidebar-link.active {
-  background: linear-gradient(115deg, var(--primary-hover), var(--primary));
-  box-shadow: inset 0 1px #ffffff24, 0 5px 14px var(--primary-glow);
+  border-color: #427a9c;
+  background: linear-gradient(115deg, #12364e, #1b5875);
+  box-shadow: inset 0 1px #ffffff28, 0 4px 11px #0e37483b;
+}
+
+.sidebar-link.active .sidebar-icon {
+  background: radial-gradient(ellipse at 48% 38%, #72deed63, #0d263f82 78%);
+}
+
+.sidebar-developer-card {
+  --imza-renkleri: #154886, #6c2d9a, #a03367, #8a4d14, #007276, #154886;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  margin-top: auto;
+  padding: 10px 12px;
+  border: 1px solid transparent;
+  border-radius: 13px;
+  background: linear-gradient(var(--bg-card), var(--bg-card-inner)) padding-box,
+    linear-gradient(115deg, #38a6bd, #7867c8, #c38c4e) border-box;
+  box-shadow: 0 5px 16px #14354824;
+}
+
+[data-theme="dark"] .sidebar-developer-card {
+  --imza-renkleri: #75daef, #cab8ff, #ffadd1, #ffc782, #70e2ce, #75daef;
+}
+
+.sidebar-developer-card img {
+  border-radius: 9px;
+}
+
+.author-highlight,
+.team-highlight {
+  display: block;
+  color: var(--text-main);
+  font-weight: 800;
+  line-height: 1.25;
+}
+
+.author-highlight { font-size: .88rem; }
+.team-highlight { font-size: .73rem; }
+
+@supports (background-clip: text) {
+  .author-highlight,
+  .team-highlight {
+    background: linear-gradient(115deg, var(--imza-renkleri)) 0 50% / 260% auto;
+    background-clip: text;
+    color: transparent;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .author-highlight,
+  .team-highlight {
+    animation: kovan-imza-renkleri 8s ease-in-out infinite alternate;
+  }
+
+  .team-highlight {
+    animation-delay: -4s;
+  }
+}
+
+@keyframes kovan-imza-renkleri {
+  to { background-position: 100% 50%; }
+}
+
+@media (max-width: 768px) {
+  .kovan-uygulama .header-container > div:first-child,
+  .kovan-uygulama .brand-logo,
+  .kovan-uygulama .brand-logo > div:last-child {
+    min-width: 0;
+  }
+
+  .kovan-uygulama .brand-subtitle {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  #header-status-pill {
+    gap: 4px;
+    padding-inline: 6px;
+  }
+
+  .header-calendar-date span {
+    display: none;
+  }
+
+  .header-calendar-label {
+    font-size: .72rem;
+  }
 }
 
 #admin-pin-confirmation[hidden] {
@@ -68,7 +264,6 @@
 }
 
 .atolye-sahne .section-title span,
-.atolye-sahne .hero-title p,
 .atolye-sahne .calendar-verified,
 .atolye-sahne .section-toolbar label,
 .atolye-sahne .workspace-hero-description {
@@ -96,38 +291,49 @@
   border-color: #80c9db;
 }
 
-.atolye-sahne .hero-content {
-  align-items: flex-start;
-  justify-content: flex-start;
-  gap: 14px 26px;
+#tab-dashboard .atolye-sahne {
+  min-height: clamp(204px, 20vw, 258px);
 }
 
-.atolye-sahne .hero-title h2 {
-  margin-top: 3px;
-  color: #9de1ee;
-  font-size: clamp(1.05rem, 2vw, 1.45rem);
-  line-height: 1.25;
+.dashboard-competition {
+  display: grid;
+  gap: 9px;
 }
 
-.atolye-hedef-bilgisi {
+.dashboard-competition-date {
+  min-width: 0;
   color: #bbd2df;
-  font-size: 0.88rem;
+  font-size: .88rem;
+  overflow-wrap: anywhere;
 }
 
-.atolye-sahne .countdown-box:not(:empty) {
+.dashboard-competition-date time {
+  color: #9de1ee;
+  font-weight: 750;
+}
+
+.dashboard-competition-date h2 {
+  margin: 3px 0 2px;
+  color: #f2f8fb;
+  font-size: clamp(1rem, 1.8vw, 1.25rem);
+  line-height: 1.3;
+}
+
+.dashboard-competition-controls {
+  display: flex;
   flex-wrap: wrap;
   gap: 6px;
 }
 
-.atolye-sahne .timer-unit {
-  min-width: 49px;
-  padding: 6px 9px;
-  background: #142c3a;
-  border-color: #3b6577;
+.dashboard-competition-controls[hidden] {
+  display: none;
 }
 
-.atolye-sahne .timer-num { color: #f2f8fb; }
-.atolye-sahne .timer-label { color: #bbd2df; }
+.dashboard-competition-controls button {
+  min-width: 33px;
+  min-height: 32px;
+}
+
 .atolye-sahne .workspace-hero-title { margin-bottom: 8px; }
 .workspace-hero-description strong { color: #f2f8fb; }
 
@@ -220,7 +426,6 @@
   }
 
   .atolye-sahne h1 { max-width: 76%; }
-  .atolye-sahne .countdown-box:not(:empty) { align-self: flex-start; }
 }
 
 @media print {
