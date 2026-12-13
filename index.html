@@ -24,6 +24,7 @@
   
   <!-- App Style -->
   <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/atolye.css">
   <link rel="stylesheet" href="css/giris.css">
   
   <script src="js/kovan-bulut-ayar.js" data-yerel-oturum></script>
@@ -232,12 +233,11 @@
       </nav>
 
       <!-- SİDEBAR GELİŞTİRİCİ KARTI (TÜM GÖRÜNÜMLERDE SOL PANEL ALTINDA GÖRÜNÜR) -->
-      <a href="admin.html" class="sidebar-developer-card" style="text-decoration: none; display: flex; flex-direction: column; cursor: pointer;" title="Yönetici Girişi">
-        <div style="font-size: 0.73rem; opacity: 0.85; margin-bottom: 3px;">⚡ Designed & Developed by</div>
+      <div class="sidebar-developer-card">
         <div style="font-size: 0.82rem; font-weight: 700;">
           <strong class="author-highlight">Zafer Ünal</strong> <span style="opacity: 0.5; margin: 0 2px;">|</span> <span class="team-highlight">Komut Rotası</span>
         </div>
-      </a>
+      </div>
 
     </aside>
 
@@ -262,7 +262,7 @@
         </section>
 
         <section id="tab-cabinet" class="tab-content" aria-labelledby="cabinet-title">
-          <h1 class="section-title" id="cabinet-title">Malzeme Dolabı</h1>
+          <header class="atolye-sahne" data-sahne="malzeme"><h1 id="cabinet-title">Malzeme Dolabı</h1></header>
           <nav class="section-switcher" aria-label="Malzeme Dolabı bölümleri">
             <button type="button" data-cabinet="inventory" onclick="app.openCabinet('inventory')">Envanter</button>
             <button type="button" data-cabinet="allocations" onclick="app.openCabinet('allocations')">Proje Malzemeleri</button>
@@ -283,7 +283,7 @@
         <section id="tab-students" class="tab-content"></section>
 
         <section id="tab-tools" class="tab-content" aria-labelledby="tools-title">
-          <h1 class="section-title" id="tools-title">Araçlar</h1>
+          <header class="atolye-sahne" data-sahne="araclar"><h1 id="tools-title">Araçlar</h1></header>
           <nav class="section-switcher" aria-label="Araçlar bölümleri">
             <button type="button" onclick="app.switchTab('stopwatch')" data-tool="stopwatch">Saha Testi ve Kronometre</button>
             <button type="button" onclick="app.switchTab('troubleshooter')" data-tool="troubleshooter">Hata Çözücü ve PID</button>
@@ -367,24 +367,27 @@
     </div>
   </div>
 
-  <!-- 0. YÖNETİCİ GİRİŞİ MODAL -->
-  <div class="modal-backdrop" id="modal-admin-login" style="background: rgba(0, 0, 0, 0.85); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);">
-    <div class="modal-card" style="max-width: 420px; border: none; background: rgba(15, 23, 42, 0.7); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); border: 1px solid rgba(255, 255, 255, 0.1); box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5); border-radius: 24px; padding: 40px; text-align: center; color: white;">
-      <button class="modal-close" style="position: absolute; top: 15px; right: 20px; background: transparent; border: none; font-size: 1.5rem; color: rgba(255,255,255,0.5); cursor: pointer; transition: color 0.3s ease;" onmouseover="this.style.color='white'" onmouseout="this.style.color='rgba(255,255,255,0.5)'">&times;</button>
-      <div style="width: 70px; height: 70px; background: rgba(59, 130, 246, 0.1); border: 1px solid rgba(59, 130, 246, 0.3); border-radius: 20px; display: flex; align-items: center; justify-content: center; font-size: 2rem; color: #3b82f6; margin: 0 auto 20px auto; box-shadow: 0 0 20px rgba(59, 130, 246, 0.2);">
-          <i class="fa-solid fa-shield-halved"></i>
+  <div class="modal-backdrop" id="modal-admin-login">
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="local-pin-title">
+      <div class="modal-header">
+        <h2 class="modal-title" id="local-pin-title">Yerel yönetici girişi</h2>
+        <button class="modal-close" type="button" aria-label="Kapat">&times;</button>
       </div>
-      <h2 style="font-size: 1.8rem; font-weight: 700; margin-bottom: 10px;">Kovan Yönetim</h2>
-      <p style="color: #94a3b8; font-size: 0.95rem; margin-bottom: 30px;">Sisteme erişmek için PIN kodunuzu girin.</p>
-      
       <form onsubmit="app.submitAdminLogin(event)">
-        <div style="position: relative; margin-bottom: 25px;">
-            <i class="fa-solid fa-lock" style="position: absolute; left: 16px; top: 50%; transform: translateY(-50%); color: #64748b; font-size: 1.1rem;"></i>
-            <input type="password" id="admin-pin-input" placeholder="PIN Kodu" required autocomplete="current-password" style="width: 100%; box-sizing: border-box; background: rgba(15, 23, 42, 0.5); border: 1px solid rgba(255,255,255,0.1); padding: 15px 15px 15px 45px; border-radius: 12px; color: white; font-size: 1rem; outline: none; transition: all 0.3s ease;" onfocus="this.style.borderColor='#3b82f6'; this.style.boxShadow='0 0 0 3px rgba(59,130,246,0.2)'" onblur="this.style.borderColor='rgba(255,255,255,0.1)'; this.style.boxShadow='none'">
+        <div class="modal-body">
+          <div class="form-group">
+            <label for="admin-pin-input">PIN</label>
+            <input type="password" class="form-control" id="admin-pin-input" required autocomplete="current-password">
+          </div>
+          <div class="form-group" id="admin-pin-confirmation" hidden>
+            <label for="admin-pin-repeat">PIN’i tekrar yaz</label>
+            <input type="password" class="form-control" id="admin-pin-repeat" autocomplete="new-password" disabled>
+          </div>
         </div>
-        <button type="submit" style="width: 100%; padding: 15px; background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%); border: none; border-radius: 12px; color: white; font-size: 1.1rem; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 10px; cursor: pointer; box-shadow: 0 10px 20px -10px rgba(59, 130, 246, 0.5); transition: all 0.3s ease;" onmouseover="this.style.transform='translateY(-2px)'; this.style.boxShadow='0 15px 25px -10px rgba(59, 130, 246, 0.6)'" onmouseout="this.style.transform='translateY(0)'; this.style.boxShadow='0 10px 20px -10px rgba(59, 130, 246, 0.5)'">
-            <span>Giriş Yap</span> <i class="fa-solid fa-arrow-right"></i>
-        </button>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-close-modal>İptal</button>
+          <button type="submit" class="btn btn-primary" id="local-pin-submit">Giriş yap</button>
+        </div>
       </form>
     </div>
   </div>
@@ -955,6 +958,7 @@
   <script src="js/yarisma-takvimi.js"></script>
   <script src="js/raporlar.js"></script>
   <script src="js/kovan-bulut.js"></script>
+  <script src="js/envanter-gorselleri.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

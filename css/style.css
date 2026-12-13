@@ -38,7 +38,6 @@
   --disc-electric: #047857;
   --disc-report: #6d28d9;
 
-  --hero-bg: linear-gradient(135deg, #ffffff, #e2e8f0);
 }
 
 /* 🌙 KOYU TEMA (DARK THEME) */
@@ -76,7 +75,6 @@
   --disc-electric: #34d399;
   --disc-report: #c084fc;
 
-  --hero-bg: linear-gradient(135deg, #1e293b, #0f172a);
 }
 
 :root {
@@ -536,13 +534,6 @@ body.presentation-mode .subnav-tab {
   color: var(--text-dim);
   line-height: 1.4;
   text-align: center;
-  transition: all 0.2s ease;
-}
-
-.sidebar-developer-card:hover {
-  border-color: var(--primary);
-  background: var(--bg-card);
-  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.1);
 }
 
 /* Dynamic Animated Gradient Text Shift */
@@ -1193,18 +1184,6 @@ body:not(.is-admin) .admin-only {
   white-space: nowrap !important;
   word-break: normal !important;
   overflow-wrap: normal !important;
-}
-
-/* Competition Countdown Hero Banner */
-.hero-banner {
-  background: var(--hero-bg);
-  border: 1px solid var(--border-glow);
-  border-radius: var(--radius-lg);
-  padding: 24px 28px;
-  margin-bottom: 28px;
-  position: relative;
-  overflow: hidden;
-  box-shadow: var(--shadow-glow);
 }
 
 .hero-content {
@@ -2354,11 +2333,7 @@ body.is-admin div.admin-only, body.is-admin button.sidebar-link.admin-only, body
     white-space: nowrap !important;
   }
 
-  /* 2. Hero Banner & Countdowns */
-  .hero-banner {
-    padding: 16px !important;
-    margin-bottom: 20px !important;
-  }
+  /* 2. Yarışma geri sayımı */
   .hero-content {
     flex-direction: column !important;
     align-items: flex-start !important;

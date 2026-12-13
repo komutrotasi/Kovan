@@ -125,7 +125,8 @@ const KovanCalendar = (() => {
   }
 
   function render(container) {
-    const heading = element('header', 'calendar-heading');
+    const heading = element('header', 'calendar-heading atolye-sahne');
+    heading.dataset.sahne = 'takvim';
     const title = element('h1', '', 'Yarışma Takvimleri');
     const verified = element('p', 'calendar-verified', 'Son kaynak kontrolü ');
     verified.append(dateNode(checkedOn));

@@ -2,13 +2,13 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const files = [
-  'index.html', 'admin.html', 'kvkk.html', 'manifest.json', 'favicon.ico', 'CNAME',
+  'index.html', 'kvkk.html', 'manifest.json', 'favicon.ico', 'CNAME',
   'pages/project-detail.html', 'pages/weekly-project-detail.html',
-  'css/admin.css', 'css/style.css', 'css/giris.css',
+  'css/style.css', 'css/giris.css', 'css/atolye.css',
   'images/apple-touch-icon.png', 'images/icon-192.png', 'images/icon-512.png',
   'images/kovan-logo.png', 'images/robokovan-logo.png',
   'images/kovan-giris-robot-ari.webp', 'images/google-g.png',
-  'js/admin.js', 'js/app.js', 'js/kovan-bulut.js', 'js/raporlar.js',
+  'js/app.js', 'js/kovan-bulut.js', 'js/raporlar.js', 'js/envanter-gorselleri.js',
   'js/yarisma-takvimi.js', 'js/data/yarisma-takvimleri.js', 'js/data/kovan-veri.js'
 ];
 
@@ -50,6 +50,9 @@ function packageSite(config, output) {
     const target = path.join(output, file);
     fs.mkdirSync(path.dirname(target), { recursive: true });
     fs.copyFileSync(path.join(__dirname, file), target);
+  }
+  for (const folder of ['images/atolye-3b', 'envanter']) {
+    fs.cpSync(path.join(__dirname, folder), path.join(output, folder), { recursive: true });
   }
   fs.writeFileSync(path.join(output, 'js/kovan-bulut-ayar.js'),
     `window.KovanFirebaseConfig = ${JSON.stringify(config, null, 2)};\nwindow.KovanFirebaseConfig.authDomain = window.location.host;\nwindow.KovanStudentRegistrationEnabled = ${registrationEnabled};\n`, 'utf8');

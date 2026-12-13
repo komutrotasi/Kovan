@@ -3,6 +3,10 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <script>
+    const theme = localStorage.getItem('kovanTheme') || localStorage.getItem('atolye_pro_theme');
+    if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme;
+  </script>
   <script src="../js/kovan-bulut-ayar.js"></script>
   <script>
     if (window.KovanFirebaseConfig) {
@@ -14,6 +18,7 @@
   <title>Kovan - Haftalık Süreçli Proje Çalışma Sayfası</title>
   <link rel="shortcut icon" href="../favicon.ico" type="image/x-icon">
   <link rel="stylesheet" href="../css/style.css">
+  <link rel="stylesheet" href="../css/atolye.css">
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <style>
     .weekly-timeline {
@@ -332,7 +337,6 @@
               <p style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 24px; line-height: 1.5;">Sistem şu anda boş şablon durumundadır veya seçilen süreç takipli proje mevcut değildir.</p>
               <div style="display: flex; gap: 12px; justify-content: center; flex-wrap: wrap;">
                 <a href="../index.html" class="btn btn-primary">🏠 Ana Sayfaya Dön</a>
-                <a href="../admin.html" class="btn btn-secondary">💾 Yönetim Paneli</a>
               </div>
             </div>
           `;
@@ -357,19 +361,18 @@
 
       container.innerHTML = `
         <!-- HERO WORKSPACE HEADER -->
-        <div class="workspace-header" style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-lg); padding: 24px; margin-bottom: 24px;">
+        <div class="atolye-sahne" data-sahne="projeler">
           <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 16px;">
             <div>
               <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 8px;">
                 <span class="badge-status status-coding" style="font-size: 0.85rem; font-weight: 800;">
-                  ⚡ HAFTALIK SÜREÇLİ PROJE WORKSPACE
+                  Haftalık proje
                 </span>
-                <span style="font-size: 0.85rem; color: var(--text-muted); font-weight: 600;">ID: ${escapeHtml(project.id)}</span>
               </div>
-              <h1 style="font-size: 2.2rem; font-weight: 800; color: var(--text-main); margin-bottom: 6px;">${escapeHtml(project.title)}</h1>
-              <p style="color: var(--text-muted); font-size: 0.95rem; font-weight: 500;">
-                Yarışma ve sergiler <strong style="color: var(--text-main);">${escapeHtml(events.map(item => item.title).join(', ') || 'Atanmamış')}</strong>
-                ${project.category ? `· Kategori <strong style="color: var(--text-main);">${escapeHtml(project.category)}</strong>` : ''}
+              <h1 class="workspace-hero-title">${escapeHtml(project.title)}</h1>
+              <p class="workspace-hero-description">
+                Yarışma ve sergiler <strong>${escapeHtml(events.map(item => item.title).join(', ') || 'Atanmamış')}</strong>
+                ${project.category ? `· Kategori <strong>${escapeHtml(project.category)}</strong>` : ''}
               </p>
             </div>
 

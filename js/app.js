@@ -6,18 +6,17 @@
 class AtolyeProApp {
   constructor() {
     this.STORAGE_KEY = KovanData.key;
-    this.THEME_KEY = 'atolye_pro_theme';
-    this.ADMIN_PIN_KEY = 'atolye_pro_admin_pin';
+    this.THEME_KEY = 'kovanTheme';
+    this.ADMIN_PIN_KEY = 'kovan_admin_pin';
     this.cloud = window.KovanCloud;
     this.cloudPending = Boolean(this.cloud);
     this.cloudSnapshot = { data: KovanData.empty(), revision: 0, initialized: false };
     this.data = this.loadData();
     this.activeTab = 'dashboard';
-    this.currentTheme = localStorage.getItem(this.THEME_KEY) || 'light';
+    this.currentTheme = localStorage.getItem(this.THEME_KEY) || localStorage.getItem('atolye_pro_theme') || 'light';
     
     // Yönetici Oturumu Durumu
     this.isAdmin = !this.cloud && (sessionStorage.getItem('atolye_pro_is_admin') === 'true' || sessionStorage.getItem('kovan_admin_auth') === 'true');
-    this.adminPin = localStorage.getItem('kovan_admin_pin') || localStorage.getItem(this.ADMIN_PIN_KEY) || null;
     this.loginAttempts = 0;
     this.loginLockout = false;
 
@@ -119,8 +118,7 @@ class AtolyeProApp {
 
   // TEMA DEĞİŞTİRME MANTIGI (Açık & Koyu Tema)
   initTheme() {
-    const savedTheme = localStorage.getItem(this.THEME_KEY) || 'light';
-    this.applyTheme(savedTheme);
+    this.applyTheme(this.currentTheme);
   }
 
   toggleTheme() {
@@ -132,6 +130,7 @@ class AtolyeProApp {
   }
 
   applyTheme(theme) {
+    this.currentTheme = theme;
     document.documentElement.setAttribute('data-theme', theme);
     document.querySelectorAll('.btn-theme-toggle, #btn-theme-toggle, [onclick="app.toggleTheme()"]').forEach(btn => {
       if (btn.classList.contains('header-icon-btn')) {
@@ -216,11 +215,21 @@ class AtolyeProApp {
     }
     const modal = document.getElementById('modal-admin-login');
     const input = document.getElementById('admin-pin-input');
-    if (input) input.value = '';
-    if (modal) {
-      modal.classList.add('active');
-      setTimeout(() => { if (input) input.focus(); }, 100);
-    }
+    const confirmation = document.getElementById('admin-pin-repeat');
+    const setup = !this.localAdminPin();
+    document.getElementById('local-pin-title').textContent = setup ? 'Yerel yönetici PIN’i oluştur' : 'Yerel yönetici girişi';
+    document.getElementById('local-pin-submit').textContent = setup ? 'PIN’i kaydet ve giriş yap' : 'Giriş yap';
+    document.getElementById('admin-pin-confirmation').hidden = !setup;
+    input.value = confirmation.value = '';
+    input.autocomplete = setup ? 'new-password' : 'current-password';
+    confirmation.disabled = !setup;
+    confirmation.required = setup;
+    modal.classList.add('active');
+    input.focus();
+  }
+
+  localAdminPin() {
+    return localStorage.getItem(this.ADMIN_PIN_KEY) || localStorage.getItem('atolye_pro_admin_pin');
   }
 
   submitAdminLogin(e) {
@@ -233,15 +242,17 @@ class AtolyeProApp {
       return;
     }
 
-    const currentPin = localStorage.getItem('kovan_admin_pin') || localStorage.getItem(this.ADMIN_PIN_KEY);
+    let currentPin = this.localAdminPin();
+    const enteredPin = document.getElementById('admin-pin-input').value.trim();
     if (!currentPin) {
-      this.showToast('⚠️ Yönetici şifresi henüz oluşturulmamış! Kurulum sayfasına yönlendiriliyorsunuz...', 'warning');
-      setTimeout(() => { window.location.href = 'admin.html'; }, 1000);
-      return;
+      const repeated = document.getElementById('admin-pin-repeat').value.trim();
+      if (enteredPin.length < 4 || enteredPin !== repeated) {
+        this.showToast('En az dört karakterli bir PIN belirleyip iki alana da aynı şekilde yazın.', 'warning');
+        return;
+      }
+      localStorage.setItem(this.ADMIN_PIN_KEY, enteredPin);
+      currentPin = enteredPin;
     }
-
-    const pinInput = document.getElementById('admin-pin-input');
-    const enteredPin = pinInput ? pinInput.value.trim() : '';
 
     if (enteredPin && enteredPin === currentPin) {
       this.isAdmin = true;
@@ -1430,26 +1441,17 @@ class AtolyeProApp {
     const lowStockCount = this.data.inventory.filter(i => (KovanData.remaining(i) ?? Infinity) <= 2).length;
 
     container.innerHTML = `
-      <!-- Hero Geri Sayım Banner -->
-      <div class="hero-banner">
+      <header class="atolye-sahne" data-sahne="genel">
+        <h1>Genel Bakış</h1>
         <div class="hero-content">
           <div class="hero-title">
-            <div style="font-size: 1.15rem; font-weight: 800; color: var(--text-main); margin-bottom: 4px; display: flex; align-items: center; gap: 6px; white-space: nowrap;">
-              🏆 En Yakın Hedef:
-            </div>
-            <h2 style="font-size: 1.5rem; font-weight: 800; color: var(--primary); margin-bottom: 6px; line-height: 1.3;">
-              ${nearestComp ? this.escapeHtml(nearestComp.title) : 'Henüz Yarışma Eklenecek'}
-            </h2>
-            <div style="margin-top: 4px; display: flex; flex-direction: column; gap: 4px; color: var(--text-muted); font-size: 0.88rem;">
-              <div>📍 ${nearestComp ? this.escapeHtml(nearestComp.location) : ''}</div>
-              <div style="font-weight: 700; color: var(--text-main); display: flex; align-items: center; gap: 6px;">📅 ${nearestComp ? this.escapeHtml(nearestComp.date) : '-'}</div>
-            </div>
+            <div class="atolye-hedef-bilgisi">En yakın yarışma</div>
+            <h2>${nearestComp ? this.escapeHtml(nearestComp.title) : 'Henüz yarışma eklenmedi'}</h2>
+            ${nearestComp ? `<p class="atolye-hedef-bilgisi">${[nearestComp.location, nearestComp.date].filter(Boolean).map(value => this.escapeHtml(value)).join(' · ')}</p>` : ''}
           </div>
-          <div class="countdown-box" id="hero-countdown">
-            <!-- JS Canlı Sayaç Dolduracak -->
-          </div>
+          <div class="countdown-box" id="hero-countdown"></div>
         </div>
-      </div>
+      </header>
 
       <!-- İstatistik Metrik Kartları (2 Sütunlu Grid - SADELEŞTİRİLMİŞ) -->
       <div class="dashboard-metrics-grid" style="margin-bottom: 28px;">
@@ -1629,8 +1631,8 @@ class AtolyeProApp {
     const selected = this.projectEventFilter;
     this.projectEventFilter = selected === 'unassigned' || events.some(item => item.id === selected) ? selected : '';
     container.innerHTML = `
-      <div class="section-header">
-        <h1 class="section-title">Projeler</h1>
+      <div class="section-header atolye-sahne" data-sahne="projeler">
+        <h1>Projeler</h1>
         <div class="section-toolbar">
           <label for="project-event-filter">Yarışma veya sergi
             <select class="form-control" id="project-event-filter">
@@ -1845,8 +1847,8 @@ class AtolyeProApp {
     const filteredTasks = tasks.filter(t => projectIds.includes(t.projectId));
 
     container.innerHTML = `
-      <div class="section-header">
-        <div class="section-title">📋 Görev Panosu (Kanban) <span>(${filteredTasks.length})</span></div>
+      <div class="section-header atolye-sahne" data-sahne="gorevler">
+        <h1 class="section-title">Görev Panosu <span>(${filteredTasks.length})</span></h1>
         <div class="filter-bar">
           <button class="btn btn-primary admin-only" onclick="app.openTaskModal()">+ Yeni Görev Ekle</button>
         </div>
@@ -2403,12 +2405,9 @@ class AtolyeProApp {
         <input type="text" class="search-input" style="width: 100%;" value="${this.escapeHtml(this.inventorySearchQuery)}" id="inventory-search" aria-label="Envanterde ara" placeholder="Malzeme adı, model, not veya konum ara" oninput="app.onInventorySearchInput(this.value)">
       </div>
 
-      <!-- ENVANTER KARTLARI GRID -->
-      <div class="grid-3">
-        ${filteredItems.length > 0 ? filteredItems.map(item => this.createInventoryCardHtml(item)).join('') : `
-          <div style="grid-column: span 3; text-align: center; color: var(--text-muted); padding: 40px; background: var(--bg-card); border-radius: var(--radius-lg); border: 1px dashed var(--border-color);">
-            🔍 Seçilen filtreye uygun malzeme bulunamadı.
-          </div>
+      <div class="inventory-grid">
+        ${filteredItems.length ? filteredItems.map(item => this.createInventoryCardHtml(item)).join('') : `
+          <div class="card empty-state-card">Seçilen filtreye uygun malzeme bulunamadı.</div>
         `}
       </div>
     `;
@@ -2467,9 +2466,10 @@ class AtolyeProApp {
     }
 
     return `
-      <div class="card inventory-card" style="display: flex; flex-direction: column; justify-content: space-between; gap: 14px;">
+      <article class="card inventory-card">
         <div>
-          <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 8px; gap: 8px;">
+          ${this.inventoryPhotoHtml(item)}
+          <div class="inventory-card-labels">
             <span class="badge-disc disc-software" style="font-size: 0.72rem;">📂 ${this.escapeHtml(item.category || 'Genel')}</span>
             <span class="stock-badge ${stockBadgeClass}" style="font-size: 0.72rem; padding: 2px 8px;">${stockText}</span>
           </div>
@@ -2497,19 +2497,31 @@ class AtolyeProApp {
         </div>
 
         <div style="display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--border-color); padding-top: 10px;">
-          <button class="btn btn-sm btn-secondary" style="width: 100%; font-size: 0.78rem;" onclick="app.showInventoryUsageDetails('${this.escapeHtml(item.id)}')">
-            🔍 Proje Kullanımlarını Gör
-          </button>
+          <button type="button" class="btn btn-sm btn-secondary" data-inventory-id="${this.escapeHtml(item.id)}"
+            onclick="app.showInventoryUsageDetails(this.dataset.inventoryId)">Detaylar ve proje kullanımları</button>
 
-          <div class="admin-only" style="display: flex; gap: 6px;">
+          <div class="inline-actions admin-only">
             <button class="btn btn-sm btn-secondary" data-inventory-id="${this.escapeHtml(item.id)}"
               onclick="app.openStockOperation(this.dataset.inventoryId)">Stok işlemi</button>
             <button class="btn btn-sm btn-secondary" data-inventory-id="${this.escapeHtml(item.id)}" onclick="app.openInventoryModal(this.dataset.inventoryId)">Düzenle</button>
             <button class="btn btn-sm btn-danger" data-inventory-id="${this.escapeHtml(item.id)}" onclick="app.deleteInventoryItem(this.dataset.inventoryId)">Sil</button>
           </div>
         </div>
-      </div>
+      </article>
     `;
+  }
+
+  inventoryPhotoHtml(item, detail = false) {
+    const photo = KovanInventoryArt.photo(item);
+    if (!photo) {
+      return `<div class="inventory-photo inventory-photo--empty">${this.escapeHtml(KovanInventoryArt.missingLabel(item))}</div>`;
+    }
+    const label = photo.exact ? 'Model fotoğrafı' : 'Malzeme türü fotoğrafı';
+    return `<figure class="inventory-photo${detail ? ' inventory-photo--detail' : ''}">
+      <img src="${photo.src}" alt="" width="360" height="280" ${detail ? '' : 'loading="lazy"'} decoding="async">
+      <figcaption>${label}${detail ? ` · <a href="${this.escapeHtml(photo.url)}" target="_blank" rel="noopener noreferrer">Fotoğraf kaynağı</a>
+        ${photo.credit ? `<span>${this.escapeHtml(photo.credit)}</span>` : ''}` : ''}</figcaption>
+    </figure>`;
   }
 
   showInventoryUsageDetails(itemId) {
@@ -2528,6 +2540,7 @@ class AtolyeProApp {
 
     if (bodyEl) {
       bodyEl.innerHTML = `
+        ${this.inventoryPhotoHtml(item, true)}
         <div style="background: var(--bg-card-inner); padding: 14px; border-radius: var(--radius-md); border: 1px solid var(--border-color); margin-bottom: 16px;">
           <div style="font-weight: 800; font-size: 1.1rem; color: var(--text-main);">${this.escapeHtml(item.name)}</div>
           <div style="font-size: 0.82rem; color: var(--accent-cyan); font-weight: 700; margin-top: 2px;">📂 Kategori: ${this.escapeHtml(item.category)} | 📍 Konum: ${this.escapeHtml(item.location || 'Konum belirtilmedi')}</div>
@@ -2624,8 +2637,8 @@ class AtolyeProApp {
 
     if (!students || students.length === 0) {
       container.innerHTML = `
-        <div class="section-header">
-          <div class="section-title">👥 Öğrenciler ve Yetenek Havuzu <span>(0)</span></div>
+        <div class="section-header atolye-sahne" data-sahne="takim">
+          <h1 class="section-title">Öğrenciler ve Takım <span>(0)</span></h1>
           <div class="filter-bar">
             <button class="btn btn-primary admin-only" onclick="app.openStudentModal()">+ Yeni Öğrenci Ekle</button>
           </div>
@@ -2635,11 +2648,10 @@ class AtolyeProApp {
           <div style="font-size: 3.2rem; margin-bottom: 12px;">👥</div>
           <h3 style="font-size: 1.25rem; font-weight: 800; color: var(--text-main); margin-bottom: 8px;">Takım Listesi Boş</h3>
           <p style="font-size: 0.88rem; color: var(--text-muted); max-width: 480px; margin: 0 auto 20px; line-height: 1.5;">
-            Henüz sisteme kayıtlı öğrenci veya takım üyesi bulunmuyor. Yeni öğrenci kaydı oluşturabilir veya örnek takım listesini yükleyebilirsiniz.
+            Yeni öğrenci kaydı ekleyerek takım listesini oluşturabilirsin.
           </p>
           <div style="display: flex; gap: 12px; justify-content: center; flex-wrap: wrap;">
             <button class="btn btn-primary admin-only" onclick="app.openStudentModal()">+ Yeni Öğrenci Ekle</button>
-            <a href="admin.html" class="btn btn-secondary">💾 Yönetim Paneli</a>
           </div>
         </div>
       `;
@@ -2647,8 +2659,8 @@ class AtolyeProApp {
     }
 
     container.innerHTML = `
-      <div class="section-header">
-        <div class="section-title">👥 Öğrenciler ve Yetenek Havuzu <span>(${students.length})</span></div>
+      <div class="section-header atolye-sahne" data-sahne="takim">
+        <h1 class="section-title">Öğrenciler ve Takım <span>(${students.length})</span></h1>
         <div class="filter-bar">
           <button class="btn btn-primary admin-only" onclick="app.openStudentModal()">+ Yeni Öğrenci Ekle</button>
         </div>
@@ -3911,7 +3923,7 @@ class AtolyeProApp {
       </div>
 
       <!-- HERO BANNER -->
-      <div class="card workspace-hero-card" style="margin-bottom: 24px; background: linear-gradient(135deg, rgba(59, 130, 246, 0.12), rgba(16, 185, 129, 0.12)); border: 1px solid var(--primary);">
+      <div class="workspace-hero-card atolye-sahne" data-sahne="projeler">
         <div class="workspace-hero-content" style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 16px;">
           <div class="workspace-hero-title-box">
             <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 6px; flex-wrap: wrap;">
@@ -3919,11 +3931,11 @@ class AtolyeProApp {
                 ${project.status === 'idea' ? '💡 Fikir' : project.status === 'design' ? '✏️ Tasarım' : project.status === 'building' ? '🛠️ Montaj' : project.status === 'coding' ? '💻 Kodlama' : project.status === 'testing' ? '🔍 Test' : project.status === 'ready' ? '🏆 Hazır!' : 'Durum belirtilmedi'}
               </span>
             </div>
-            <h1 class="workspace-hero-title" style="font-size: 1.7rem; font-weight: 800; color: var(--text-main); margin-bottom: 6px;">${this.escapeHtml(project.title)}</h1>
+            <h1 class="workspace-hero-title">${this.escapeHtml(project.title)}</h1>
             ${events.length ? `<ul class="project-event-tags" aria-label="Yarışma ve sergiler">
               ${events.map(item => `<li>${this.escapeHtml(item.title)}</li>`).join('')}
             </ul>` : ''}
-            ${project.description ? `<p style="color: var(--text-muted); font-size: 0.9rem; margin: 8px 0 0;">${this.escapeHtml(project.description)}</p>` : ''}
+            ${project.description ? `<p class="workspace-hero-description">${this.escapeHtml(project.description)}</p>` : ''}
           </div>
 
           <div class="workspace-hero-progress-box" style="text-align: right; background: var(--bg-card); padding: 12px 18px; border-radius: var(--radius-md); border: 1px solid var(--border-color);">
@@ -4388,7 +4400,7 @@ class AtolyeProApp {
     const kind = this.reportKind ?? 'project';
     const canImport = !this.cloud || !this.cloudSnapshot.initialized || this.cloudRole === 'owner';
     container.innerHTML = `
-      <div class="section-header"><h1 class="section-title">Veri ve Raporlar</h1></div>
+      <header class="atolye-sahne" data-sahne="raporlar"><h1>Veri ve Raporlar</h1></header>
       <div class="report-layout">
         <div class="card">
           <h2>JSON yedekleme</h2>
@@ -4728,9 +4740,7 @@ class AtolyeProApp {
     const unreadCount = this.notificationsRead ? 0 : notifs.length;
 
     container.innerHTML = `
-      <div class="section-header">
-        <div class="section-title">⚙️ Sistem Ayarları & Özelleştirme</div>
-      </div>
+      <header class="atolye-sahne" data-sahne="ayarlar"><h1>Sistem Ayarları</h1></header>
 
       <!-- DİKEYDE 1 KART OLACAK ŞEKİLDE YATAY KARTLAR -->
       <div style="display: flex; flex-direction: column; gap: 16px; width: 100%;">
@@ -4796,9 +4806,19 @@ class AtolyeProApp {
           </div>
         </div>
 
-        ${this.cloud ? this.renderCloudAccount() : `<div class="card" style="width: 100%; border: 1px solid var(--border-color); background: var(--bg-card); padding: 20px; border-radius: var(--radius-lg);">
+        ${this.cloud ? this.renderCloudAccount() : `<section class="card">
+          <h2>Atölye bilgileri</h2>
+          <form class="section-toolbar" onsubmit="app.saveWorkshopName(event)">
+            <label for="atolye-adi">Raporlarda görünen atölye adı
+              <input class="form-control" id="atolye-adi" name="workshopName" type="text" maxlength="120" required
+                value="${this.escapeHtml(localStorage.getItem('kovan_workshop_name') || 'Robotik ve Kodlama Atölyesi')}">
+            </label>
+            <button type="submit" class="btn btn-primary">Kaydet</button>
+          </form>
+        </section>
+        <div class="card" style="width: 100%; border: 1px solid var(--border-color); background: var(--bg-card); padding: 20px; border-radius: var(--radius-lg);">
           <h3 style="font-size: 1.15rem; font-weight: 800; color: var(--text-main); margin-bottom: 6px;">🔑 Yönetici Erişimi & PIN Güvenliği</h3>
-          <p style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 16px;">Yönetici moduna geçiş yapabilir ve 4 haneli erişim PIN kodunuzu güncelleyebilirsiniz.</p>
+          <p style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 16px;">Bu tarayıcıdaki yönetici PIN’ini güncelleyebilirsin.</p>
           
           <div class="grid-2" style="gap: 14px;">
             <div style="background: var(--bg-card-inner); padding: 14px 16px; border-radius: var(--radius-md); border: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
@@ -4814,9 +4834,9 @@ class AtolyeProApp {
             </div>
 
             <div style="background: var(--bg-card-inner); padding: 14px 16px; border-radius: var(--radius-md); border: 1px solid var(--border-color); display: flex; flex-direction: column; gap: 8px;">
-              <label style="font-size: 0.76rem; font-weight: 700; color: var(--text-muted);">YENİ YÖNETİCİ PIN KODU</label>
+              <label for="new-admin-pin" style="font-size: 0.76rem; font-weight: 700; color: var(--text-muted);">Yeni yönetici PIN’i</label>
               <div style="display: flex; gap: 8px;">
-                <input type="password" class="form-control" id="new-admin-pin" placeholder="Yeni 4 Haneli PIN" maxlength="6" style="flex: 1;">
+                <input type="password" class="form-control" id="new-admin-pin" autocomplete="new-password" style="flex: 1;">
                 <button class="btn btn-primary" onclick="app.updateAdminPin()">💾 PIN Güncelle</button>
               </div>
             </div>
@@ -4826,6 +4846,20 @@ class AtolyeProApp {
 
       </div>
     `;
+  }
+
+  saveWorkshopName(event) {
+    event.preventDefault();
+    if (this.cloud || !this.checkAdminPermission()) return;
+    const input = event.currentTarget.elements.workshopName;
+    const name = input.value.trim();
+    if (!name) {
+      this.showToast('Atölye adını yazın.', 'warning');
+      return;
+    }
+    localStorage.setItem('kovan_workshop_name', name);
+    input.value = name;
+    this.showToast('Atölye adı kaydedildi.', 'success');
   }
 
   renderCloudAccount() {
@@ -4954,10 +4988,9 @@ class AtolyeProApp {
     if (!this.checkAdminPermission()) return;
     const newPin = document.getElementById('new-admin-pin')?.value.trim();
     if (!newPin || newPin.length < 4) {
-      this.showToast('Lütfen en az 4 haneli bir PIN giriniz.', 'warning');
+      this.showToast('En az dört karakterli bir PIN yazın.', 'warning');
       return;
     }
-    this.adminPin = newPin;
     localStorage.setItem(this.ADMIN_PIN_KEY, newPin);
     this.showToast('Yönetici PIN kodu güncellendi!', 'success');
   }

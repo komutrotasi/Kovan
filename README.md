@@ -33,7 +33,7 @@
 * **Bütçe & Harcama:** Sponsorluk, okul aile birliği veya takım bütçesi harcama kalemleri.
 
 ### 5. ⚙️ Admin ve Veri Yönetimi
-* **Malzeme Dolabı** envanter, proje tahsisleri, stok hareketleri, satın alma, kitler ve yarışma çantasını içerir.
+* **Malzeme Dolabı** envanter, proje tahsisleri, stok hareketleri, satın alma, kitler ve yarışma çantasını içerir. Ürün fotoğrafları `envanter/` klasöründe malzeme adıyla saklanır. Fotoğraf ayrıntısında kaynak ve model eşleşmesi gösterilir.
 * **Veri ve Raporlar** JSON yedekleme, geri yükleme ve yazdırma işlemlerini içerir.
 * **Yerel çalışma** tarayıcıdaki `kovan` kaydını kullanır. Yerel envanter dosyası varsa `malzeme_listesi.xlsx` kaynaklı başlangıç envanteri de kullanılabilir.
 * **Bulut çalışması** tam sayfa Google girişi sunar ve ortak kayıtları Cloud Firestore’da saklar. Öğrenciler Gmail hesaplarıyla başvurur. Atölye sahibi başvuruları ve ekip erişimini Ayarlar üzerinden yönetir.
@@ -73,16 +73,15 @@ http://localhost:8080
 ```text
 kovan/
 ├── index.html                     # Ana proje listesi ve genel pano
-├── admin.html                     # Takım ve proje yönetim paneli
 ├── manifest.json                  # PWA uygulama tanımlayıcısı
 ├── CNAME                          # kovan.komutrotasi.com yönlendirmesi
 ├── pages/                         # Detaylı alt sayfalar
 │   ├── project-detail.html        # Proje teknik detay ve rapor sayfası
 │   └── weekly-project-detail.html # Haftalık sprint takip sayfası
 ├── css/                           # Stiller ve tasarım sistemi
-├── js/                            # Uygulama ve admin mantığı
+├── js/                            # Uygulama mantığı
 │   ├── app.js
-│   ├── admin.js
+│   ├── envanter-gorselleri.js
 │   └── data/                      # Kaynak envanter ve yerel veri yönetimi
 └── images/                        # Proje logoları ve simgeleri
 ```
