@@ -32,3 +32,8 @@ dist/
 /malzeme_listesi.xlsx
 /js/data/envanter-verileri.js
 /KOVAN-ANALIZ-*.md
+
+# Yerel çalışma arşivleri ve indirilen tam yedekler
+/20??-20??/
+/önceki yıl projelerim/
+kovan-yedek*.json

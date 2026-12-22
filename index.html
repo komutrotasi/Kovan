@@ -22,11 +22,6 @@
   <link rel="stylesheet" href="css/atolye.css?v=ust-islemler">
   <link rel="stylesheet" href="css/giris.css">
   
-  <script src="js/kovan-bulut-ayar.js?v=ust-islemler" data-yerel-oturum></script>
-  <script>
-    if (window.KovanFirebaseConfig) document.documentElement.classList.add('kovan-oturum-ekrani');
-    else window.KovanYerelOturum?.baslat();
-  </script>
 </head>
 <body>
 
@@ -902,20 +897,18 @@
   <script src="js/data/yarisma-takvimleri.js?v=guncel-takvim"></script>
   <script src="js/yarisma-takvimi.js?v=ogrenci-calismalari"></script>
   <script src="js/raporlar.js"></script>
-  <script src="js/kovan-bulut.js?v=acik-yayin"></script>
   <script src="js/envanter-gorselleri.js"></script>
-  <script src="js/ogrenci-calismalari.js?v=okul-ekibi"></script>
   <script src="js/app.js?v=acik-yayin"></script>
   <dialog id="publication-editor" aria-labelledby="publication-title">
     <form onsubmit="app.savePublication(event)">
       <h2 id="publication-title">Açık yayın</h2>
       <label for="publication-text">Herkese gösterilecek metin</label>
       <textarea id="publication-text" class="form-control" rows="10" maxlength="20000" required></textarea>
-      <p>Öğrenci adı, iletişim bilgisi veya öğrenciyi tanıtacak ayrıntı eklemeyin.</p>
+      <p>Bu metin GitHub güncellendiğinde herkese açılır. Öğrenciyi tanıtacak bilgi eklemeyin.</p>
       <p id="publication-status" role="status"></p>
       <div class="inline-actions">
-        <button class="btn btn-primary" type="submit">Yayımla</button>
-        <button class="btn btn-danger" type="button" onclick="app.savePublication(event, true)">Yayından kaldır</button>
+        <button class="btn btn-primary" type="submit">Açık yayını hazırla</button>
+        <button class="btn btn-danger" type="button" onclick="app.savePublication(event, true)">Boş yayın hazırla</button>
         <button class="btn btn-secondary" type="button" onclick="this.closest('dialog').close()">Kapat</button>
       </div>
     </form>

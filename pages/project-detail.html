@@ -7,14 +7,6 @@
     const theme = localStorage.getItem('kovanTheme') || localStorage.getItem('atolye_pro_theme');
     if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme;
   </script>
-  <script src="../js/kovan-bulut-ayar.js"></script>
-  <script>
-    if (window.KovanFirebaseConfig) {
-      const projectId = new URLSearchParams(window.location.search).get('id') ?? '';
-      document.documentElement.hidden = true;
-      window.location.replace(`../index.html?proje=${encodeURIComponent(projectId)}#proje`);
-    }
-  </script>
   <title>Proje Çalışma Sayfası | Kovan</title>
   <link rel="shortcut icon" href="../favicon.ico" type="image/x-icon">
   <link rel="stylesheet" href="../css/style.css?v=ortali-baslik">

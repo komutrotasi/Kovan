@@ -44,29 +44,15 @@
 
 * **Arayüz:** Modern Semantic HTML5, Vanilla CSS3 (Custom Properties / Design Tokens)
 * **Mantık:** Vanilla JavaScript (ES6+), Modüler DOM API
-* **Veri:** Yerel sürümde `kovan` tarayıcı kaydı, bulut sürümünde Cloud Firestore ve Firebase Authentication
+* **Veri:** Ev bilgisayarında yerel tarayıcı kaydı ve indirilebilir JSON yedeği
 * **Tipografi:** Sistem yazı tipleri
 * **İkonografi:** FontAwesome 6 Free
 
 ---
 
-## 🚀 Yerel Geliştirme ve Çalıştırma
+## Ev bilgisayarında çalışma
 
-```bash
-# 1. Depoyu klonlayın
-git clone git@github.com:komutrotasi/kovan.git
-cd kovan
-
-# 2. Yerel bir HTTP sunucusu ile başlatın
-python3 -m http.server 8080
-# veya
-npx serve .
-
-# 3. Tarayıcınızda açın
-http://localhost:8080
-```
-
----
+Kovan klasöründeki index.html dosyasını aynı tarayıcı ve profilde açın. Yerel yönetici PIN’i ile düzenleme yapın. Tarayıcı verilerini temizlemeden veya profil değiştirmeden önce **Veri ve Raporlar → Yedeği indir** ile tam JSON yedeği alın. **Yedeği geri yükle** mevcut yerel kayıtların yerini alır. Geçiş yedeğini yüklemeden önce mevcut yerel kayıtları ayrıca indirin.
 
 ## 📁 Proje Klasör Yapısı
 
@@ -88,29 +74,14 @@ kovan/
 
 ---
 
-## Firebase ile bulut yayını
+## Açık yayın
 
-1. Yerel sürümde güncel kayıtların bulunduğu tarayıcıyı açın. **Veri ve Raporlar → Yedeği indir** ile JSON dosyasını alın.
-2. [Firebase Console](https://console.firebase.google.com/) üzerinden Kovan için bir proje ve web uygulaması oluşturun. Authentication bölümünde Google sağlayıcısını etkinleştirin. Firebase Authentication **Authorized domains** listesine test ve canlı alan adlarını ekleyin. Google sağlayıcısının OAuth 2.0 istemcisinde her alan adı için **Authorized redirect URIs** listesine `https://ALAN_ADI/__/auth/handler` adresini ekleyin. Cloud Firestore veritabanını oluşturun. [Firebase yönlendirme kurulumu](https://firebase.google.com/docs/auth/web/redirect-best-practices#proxy-requests)
-3. Firebase CLI ile `firebase deploy --only firestore --project PROJE_KIMLIGI` komutunu çalıştırın. Kovan için tek sahip hesabı konyamco@gmail.com adresidir. Sahip bu adresle Google üzerinden giriş yapar.
-4. Firebase’in web uygulaması ayarlarını JSON olarak kaydedin ve `node bulut-yayini-hazirla.js firebase-web.json` komutunu çalıştırın. Girdi olarak web uygulamasının `apiKey`, `authDomain`, `projectId` ve `appId` alanlarını kullanın. **dist/kovan-bulut** çıktısını önce test adresinde yayınlayın. Cloudflare Pages paketindeki `_worker.js`, Firebase oturum uçlarını yayın alan adından sunar. Başka bir barındırma hizmeti kullanıyorsanız `/__/auth/` ve `/__/firebase/init.json` isteklerini aynı yolla `https://PROJE_KIMLIGI.firebaseapp.com` adresine ters vekille iletin veya Firebase Hosting’in oturum uçlarını kullanın. [Cloudflare Pages Worker kurulumu](https://developers.cloudflare.com/pages/functions/advanced-mode/)
-5. Sahip hesabıyla giriş yapın. **Veri ve Raporlar → İlk yedeği buluta aktar** ile güncel JSON yedeğini bir kez aktarın. Envanteri ve proje tahsislerini karşılaştırın. Yönetici yeni kayıtları doğrudan oluşturabilir.
+1. Yerel yönetimde **Sistem Ayarları → Açık yayını hazırla** düğmesine basın. Chrome veya Edge dosya seçici açınca proje kökündeki acik-yayin.json dosyasını seçin.
+2. Herkese gösterilecek metni düzenleyip kaydedin. Dosya seçimini desteklemeyen tarayıcılarda indirilen açık yayını proje kökündeki acik-yayin.json üzerine kaydedin. **Boş yayın hazırla** bir sonraki dağıtımda açık metni kaldırır.
+3. VS Code’da **Görev Çalıştır → GitHub’ı Güncelle** görevini çalıştırın. Görev yalnızca açık yayın JSON’unu hazırlar. Kaynak kod değişiklikleri ayrı olarak commit edilir. Tam yedekleri proje dışında ve bulut eşitlemesi kapalı bir konumda saklayın.
+4. GitHub Actions, main güncellendiğinde izin verilen dosyalardan statik paketi üretip Cloudflare Pages’e gönderir. HTML ve JSON aynı kaynaktan üretilir. Ziyaretçilerin hesabı veya yazma ekranı yoktur. Android istemcisi /acik-yayin.json adresini okuyabilir.
 
-Ziyaretçi ana sayfada açık yayın metnini hesapsız okur. Yönetici **Sistem Ayarları → Google hesabı → Açık yayını düzenle** üzerinden metni yazar, günceller veya yayından kaldırır. Yayın ayrı bir Firestore belgesinde tutulur. Atölye kayıtları kendiliğinden yayımlanmaz. Google girişi tek yönetici içindir.
-
-## VS Code ve otomatik yayın
-
-VS Code’da **Görevler: Görev Çalıştır → GitHub’ı Güncelle** görevini açıp commit mesajını girin. Görev `main` dalındaki değişiklikleri denetler, commit oluşturur ve GitHub’a gönderir. İlk envanter dosyası, yerel analizler ve JSON yedekleri bilgisayarınızda kalır.
-
-GitHub Actions, `main` dalına her gönderimde Kovan’ı denetler ve yapılandırma varsa paketi `komutrotasi-kovan` Cloudflare Pages projesine yayımlar. GitHub Actions ayarlarında `KOVAN_FIREBASE_CONFIG` değişkenine Firebase web uygulamasının JSON ayarlarını, `CLOUDFLARE_ACCOUNT_ID` ve `CLOUDFLARE_API_TOKEN` sırlarına Cloudflare yayın bilgilerini ekleyin. Firebase web ayarları eklenene kadar akış yayın paketini örnek ayarlarla sınar. [Cloudflare Pages otomatik yayın kurulumu](https://developers.cloudflare.com/pages/how-to/use-direct-upload-with-continuous-integration/)
-
-## Resmî yarışma takvimleri
-
-GitHub Actions her gün Türkiye saatiyle 06.17 ve 18.17’de TEKNO-SEL, MEB Robot, TEKNOFEST, Konya RoboFest ve TÜBİTAK 4006’nın resmî kaynaklarını denetlemek üzere zamanlanır. Bu kaynaklarda yeni tarihler veya şartname bağlantıları yayımlandığında Kovan’ın takvimi güncellenir. Bir kaynak geçici olarak erişilemiyorsa son yayımlanan verisi kullanılır. Zamanlanmış çalışmayı beklemeden denetlemek için GitHub’da **Actions → Kovan Cloudflare Yayını → Run workflow** yolunu açın.
-
-Takvim sayfasındaki şartname ve kılavuz düğmeleri, organizatörlerin yayımladığı belgeyi veya kategori sayfasını açar. Atölyenin kendi yarışma kayıtları Firestore’da tutulmaya devam eder.
-
----
+Yerel atölye takvimi paketlenmiş yarışma verilerini kullanır. Açık siteye yalnızca sahibin seçtiği metin yayımlanır.
 
 ## 🌐 Canlı Yayın ve Bağlantılar
 

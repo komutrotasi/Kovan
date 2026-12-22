@@ -8,7 +8,7 @@ class AtolyeProApp {
     this.STORAGE_KEY = KovanData.key;
     this.THEME_KEY = 'kovanTheme';
     this.ADMIN_PIN_KEY = 'kovan_admin_pin';
-    this.cloud = window.KovanCloud;
+    this.cloud = null;
     this.studentWorkspace = this.cloud ? new KovanStudentWorkspace(this) : null;
     this.cloudPending = Boolean(this.cloud && sessionStorage.getItem('kovanYonetim'));
     this.cloudSnapshot = { data: KovanData.empty(), revision: 0, initialized: false };
@@ -2668,7 +2668,10 @@ class AtolyeProApp {
     if (!this.checkAdminPermission()) return;
     if (this.cloud && this.cloudRole !== 'owner') return;
     if (this.cloud && !confirm('Yedek öğrenci bilgisi içerebilir. Dosyayı güvenli bir saklama alanında tutacağını doğruluyor musun?')) return;
-    this.downloadDataJSON(this.loadData(), `kovan-yedek-${new Date().toISOString().slice(0, 10)}.json`);
+    const backup = { ...this.loadData(), kovanAyarlar: {
+      tema: this.currentTheme, atolyeAdi: localStorage.getItem('kovan_workshop_name') || ''
+    } };
+    this.downloadDataJSON(backup, `kovan-yedek-${new Date().toISOString().slice(0, 10)}.json`);
   }
 
   downloadDataJSON(data, fileName) {
@@ -2689,6 +2692,8 @@ class AtolyeProApp {
     if (!file || !this.checkAdminPermission()) return;
     try {
       const imported = JSON.parse(await file.text());
+      const settings = imported?.kovanAyarlar;
+      if (imported && typeof imported === 'object') delete imported.kovanAyarlar;
       if (!Array.isArray(imported?.projects) || !Array.isArray(imported?.inventory) ||
           !Array.isArray(imported?.tasks) || !Array.isArray(imported?.competitions) ||
           !Array.isArray(imported?.students) ||
@@ -2705,7 +2710,7 @@ class AtolyeProApp {
         : this.cloud ? 'Bu yedek ortak Kovan veritabanına ilk kayıt olarak aktarılacak. Devam edilsin mi?'
           : 'Bu yedek mevcut yerel kayıtların yerini alacak. Geri yüklensin mi?';
       if (!confirm(prompt)) return;
-      const data = this.cloud ? KovanData.normalize(imported) : KovanData.removeDemo(imported);
+      const data = KovanData.normalize(imported);
       if (restoringCloud) {
         const current = this.cloudSnapshot.data;
         data.stockMovements = [...current.stockMovements];
@@ -2725,6 +2730,12 @@ class AtolyeProApp {
       this.cloudImporting = Boolean(this.cloud);
       if (!await this.saveData(data)) return;
       this.data = data;
+      if (typeof settings?.atolyeAdi === 'string') localStorage.setItem('kovan_workshop_name', settings.atolyeAdi);
+      if (['light', 'dark'].includes(settings?.tema)) {
+        localStorage.setItem(this.THEME_KEY, settings.tema);
+        this.currentTheme = settings.tema;
+        this.initTheme();
+      }
       this.render();
       this.showToast(this.cloud && !restoringCloud ? 'Kayıtlar Kovan veritabanına aktarıldı.' : 'Yedek geri yüklendi.', 'success');
     } catch {
@@ -4629,6 +4640,7 @@ class AtolyeProApp {
 
         ${this.cloud ? this.renderCloudAccount() : `<section class="card">
           <h2>Atölye bilgileri</h2>
+          <button type="button" class="btn btn-primary" onclick="app.openPublication()">Açık yayını hazırla</button>
           <form class="section-toolbar" onsubmit="app.saveWorkshopName(event)">
             <label for="atolye-adi">Raporlarda görünen atölye adı
               <input class="form-control" id="atolye-adi" name="workshopName" type="text" maxlength="120" required
@@ -4696,37 +4708,58 @@ class AtolyeProApp {
   }
 
   async openPublication() {
-    if (this.cloudRole !== 'owner') return;
+    if (!this.checkAdminPermission()) return;
+    const status = document.getElementById('publication-status');
+    this.publicationHandle = null;
+    this.publicationBeforeEdit = '';
     try {
-      this.publicationBeforeEdit = await this.cloud.readPublication();
-      document.getElementById('publication-text').value = this.publicationBeforeEdit;
-      document.getElementById('publication-status').textContent = '';
+      if (window.showOpenFilePicker) {
+        const [handle] = await window.showOpenFilePicker({
+          id: 'kovan-acik-yayin', multiple: false,
+          types: [{ description: 'Kovan açık yayını', accept: { 'application/json': ['.json'] } }]
+        });
+        if (handle.name !== 'acik-yayin.json') throw new Error();
+        const raw = await (await handle.getFile()).text();
+        const post = JSON.parse(raw);
+        if (!post || typeof post.metin !== 'string' || Object.keys(post).length !== 1) throw new Error();
+        this.publicationHandle = handle;
+        this.publicationBeforeEdit = raw;
+        document.getElementById('publication-text').value = post.metin;
+        status.textContent = 'Kaydettiğinde yalnızca seçtiğin açık yayın dosyası güncellenir.';
+      } else {
+        document.getElementById('publication-text').value = '';
+        status.textContent = 'Hazırladığın dosyayı Kovan klasöründeki acik-yayin.json üzerine kaydet.';
+      }
       document.getElementById('publication-editor').showModal();
-    } catch {
-      this.showToast('Yayın yüklenemedi.', 'warning');
+    } catch (error) {
+      if (error.name !== 'AbortError') this.showToast('Kovan klasöründeki acik-yayin.json dosyasını seçin.', 'warning');
     }
   }
 
   async savePublication(event, remove = false) {
     event.preventDefault();
-    if (this.cloudRole !== 'owner' || this.publishing) return;
+    if (!this.checkAdminPermission() || this.publishing) return;
     const status = document.getElementById('publication-status');
-    const next = remove ? '' : document.getElementById('publication-text').value.trim();
-    if (!remove && !next) {
-      status.textContent = 'Bir yayın metni girin.';
-      return;
-    }
-    if (remove && !confirm('Metni herkese açık sayfadan kaldırmak istiyor musun?')) return;
+    const metin = remove ? '' : document.getElementById('publication-text').value.trim();
+    if (!remove && !metin) { status.textContent = 'Yayın metnini girin.'; return; }
+    if (remove && !confirm('Bir sonraki GitHub güncellemesinde yayını kaldırmak istiyor musun?')) return;
     this.publishing = true;
     try {
-      await this.cloud.writePublication(this.publicationBeforeEdit, next);
-      document.getElementById('public-post').textContent = next || 'Henüz açık yayın yok.';
+      if (this.publicationHandle) {
+        if (await (await this.publicationHandle.getFile()).text() !== this.publicationBeforeEdit) {
+          status.textContent = 'Dosya değişti. Metni kopyalayıp düzenleyiciyi yeniden açın.';
+          return;
+        }
+        const writer = await this.publicationHandle.createWritable();
+        await writer.write(JSON.stringify({ metin }, null, 2) + '\n');
+        await writer.close();
+      } else {
+        this.downloadDataJSON({ metin }, 'acik-yayin.json');
+      }
       document.getElementById('publication-editor').close();
-      this.showToast(remove ? 'Yayın kaldırıldı.' : 'Metin yayımlandı.', 'success');
-    } catch (error) {
-      status.textContent = error.message === 'kovan/conflict'
-        ? 'Yayın başka bir oturumda değişti. Metninizi kopyalayıp düzenleyiciyi yeniden açın.'
-        : 'Yayın kaydedilemedi. Bağlantınızı kontrol edin.';
+      this.showToast('Açık yayın hazır. VS Code’da GitHub’ı Güncelle görevini çalıştır.', 'success');
+    } catch {
+      status.textContent = 'Dosya kaydedilemedi. Yazma iznini kontrol edin.';
     } finally {
       this.publishing = false;
     }
