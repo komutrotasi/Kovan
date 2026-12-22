@@ -10,7 +10,7 @@ class AtolyeProApp {
     this.ADMIN_PIN_KEY = 'kovan_admin_pin';
     this.cloud = window.KovanCloud;
     this.studentWorkspace = this.cloud ? new KovanStudentWorkspace(this) : null;
-    this.cloudPending = Boolean(this.cloud);
+    this.cloudPending = Boolean(this.cloud && sessionStorage.getItem('kovanYonetim'));
     this.cloudSnapshot = { data: KovanData.empty(), revision: 0, initialized: false };
     this.data = this.loadData();
     this.activeTab = 'dashboard';
@@ -45,7 +45,7 @@ class AtolyeProApp {
   async saveData(customData = null) {
     const dataToSave = customData || this.data;
     if (this.cloud) {
-      if (!this.isAdmin || this.cloudSaving || (!this.cloudSnapshot.initialized && !this.cloudImporting)) return false;
+      if (!this.isAdmin || this.cloudSaving || !this.cloudLoaded) return false;
       const snapshot = this.cloudSnapshot;
       const pending = structuredClone(dataToSave);
       const userId = this.cloudUser?.uid;
@@ -182,9 +182,6 @@ class AtolyeProApp {
     }
     const signOut = document.getElementById('header-signout');
     signOut.hidden = this.cloud ? !this.cloudRole : !(this.isAdmin || window.KovanYerelOturum?.etkin?.());
-    const workspace = document.querySelector('[data-tab="student-workspace"]');
-    workspace.hidden = !this.cloudRole || this.cloudRole === 'viewer';
-    workspace.querySelector('.sidebar-text').textContent = this.isAdmin ? 'Öğrenci Çalışmaları' : 'Çalışma Alanım';
     document.querySelectorAll('[data-regular-navigation]').forEach(button => {
       button.hidden = this.cloudRole === 'student';
     });
@@ -305,10 +302,6 @@ class AtolyeProApp {
       this.showToast('Bulut işlemi sürüyor. Tamamlandıktan sonra tekrar deneyin.', 'warning');
       return false;
     }
-    if (this.cloud && !this.cloudSnapshot.initialized && !['datamanager', 'settings'].includes(this.activeTab)) {
-      this.showToast('Önce Veri ve Raporlar bölümünden ilk yedeği aktarın.', 'warning');
-      return false;
-    }
     return true;
   }
 
@@ -324,6 +317,7 @@ class AtolyeProApp {
       if (!document.hidden) void this.refreshOfficialCalendar();
     }, 15 * 60 * 1000);
     if (this.cloud) {
+      void this.loadPublication();
       this.initCloudAccessMotion();
       this.renderCloudAccess();
       window.addEventListener('pageshow', event => {
@@ -331,16 +325,16 @@ class AtolyeProApp {
         this.cloudAuthAction = null;
         this.renderCloudAccess();
       });
+      if (!this.cloudPending) return;
       this.cloud.watch(
         (user, role, pending, error) => this.setCloudAccess(user, role, pending, error),
         () => void this.refreshCloudData(),
         () => this.setCloudAccess(null, null, false, true),
-        () => {
-          this.cloudAuthMessage = 'Google girişi tamamlanamadı. Yeniden dene.';
+        error => {
+          this.cloudAuthMessage = error.message === 'kovan/owner-only'
+            ? 'Bu hesap yönetici olarak yetkili değil.'
+            : 'Yönetici girişi tamamlanamadı. Yetkili Google hesabını seçin.';
           this.renderCloudAccess();
-        },
-        keys => {
-          this.studentWorkspace.updateStudentAssignments(keys);
         }
       ).catch(() => this.setCloudAccess(null, null, false, true));
       return;
@@ -422,10 +416,7 @@ class AtolyeProApp {
     const busy = { signin: 'Google’a yönlendiriliyorsun…', signout: 'Oturum kapatılıyor…' };
     document.getElementById('cloud-access-status').textContent = busy[this.cloudAuthAction] ?? this.cloudAuthMessage ?? (
       error ? 'Google oturumu veya atölye erişimi doğrulanamadı.'
-        : pending ? 'Google oturumu kontrol ediliyor…'
-        : user ? 'Bu hesabın okul ekibine erişimi yok. Sorumlu öğretmeninle görüş.'
-        : this.cloud.schoolAccessReady ? 'Robotik ekibin için tanımlanan Google hesabını kullan.'
-        : 'Öğrenci erişimi veri işleme ve aktarım düzenlemeleri tamamlanınca açılır. Şu anda proje sahibi giriş yapabilir.'
+        : pending ? 'Yönetici oturumu kontrol ediliyor…' : ''
     );
   }
 
@@ -435,9 +426,13 @@ class AtolyeProApp {
     this.cloudAuthMessage = null;
     this.renderCloudAccess();
     try {
-      if (action === 'signin') await this.cloud.signIn();
+      if (action === 'signin') {
+        sessionStorage.setItem('kovanYonetim', '1');
+        await this.cloud.signIn();
+      }
       if (action === 'signout') {
         await this.cloud.signOut();
+        sessionStorage.removeItem('kovanYonetim');
         window.location.replace('index.html');
       }
     } catch {
@@ -847,6 +842,7 @@ class AtolyeProApp {
   }
 
   switchTab(tabId) {
+    if (tabId === 'student-workspace') return;
     const openTrackedCompetitions = tabId === 'competitions';
     if (openTrackedCompetitions) tabId = 'calendar';
     if (tabId === 'inventory' || tabId === 'purchaselist') {
@@ -3801,7 +3797,6 @@ class AtolyeProApp {
         </div>
       </div>
 
-      ${this.studentWorkspace && this.isAdmin ? this.studentWorkspace.preparation(project) : ''}
 
       <!-- SUB-TAB CONTENT PANEL -->
       <div id="workspace-tab-content">
@@ -4689,6 +4684,54 @@ class AtolyeProApp {
     this.showToast('Atölye adı kaydedildi.', 'success');
   }
 
+  async loadPublication() {
+    const article = document.getElementById('public-post');
+    try {
+      const response = await fetch('/acik-yayin.json', { cache: 'no-store' });
+      if (!response.ok) throw new Error('kovan/publication');
+      article.textContent = (await response.json()).metin || 'Henüz açık yayın yok.';
+    } catch {
+      article.textContent = 'Yayın yüklenemedi. Sayfayı yenileyerek tekrar deneyin.';
+    }
+  }
+
+  async openPublication() {
+    if (this.cloudRole !== 'owner') return;
+    try {
+      this.publicationBeforeEdit = await this.cloud.readPublication();
+      document.getElementById('publication-text').value = this.publicationBeforeEdit;
+      document.getElementById('publication-status').textContent = '';
+      document.getElementById('publication-editor').showModal();
+    } catch {
+      this.showToast('Yayın yüklenemedi.', 'warning');
+    }
+  }
+
+  async savePublication(event, remove = false) {
+    event.preventDefault();
+    if (this.cloudRole !== 'owner' || this.publishing) return;
+    const status = document.getElementById('publication-status');
+    const next = remove ? '' : document.getElementById('publication-text').value.trim();
+    if (!remove && !next) {
+      status.textContent = 'Bir yayın metni girin.';
+      return;
+    }
+    if (remove && !confirm('Metni herkese açık sayfadan kaldırmak istiyor musun?')) return;
+    this.publishing = true;
+    try {
+      await this.cloud.writePublication(this.publicationBeforeEdit, next);
+      document.getElementById('public-post').textContent = next || 'Henüz açık yayın yok.';
+      document.getElementById('publication-editor').close();
+      this.showToast(remove ? 'Yayın kaldırıldı.' : 'Metin yayımlandı.', 'success');
+    } catch (error) {
+      status.textContent = error.message === 'kovan/conflict'
+        ? 'Yayın başka bir oturumda değişti. Metninizi kopyalayıp düzenleyiciyi yeniden açın.'
+        : 'Yayın kaydedilemedi. Bağlantınızı kontrol edin.';
+    } finally {
+      this.publishing = false;
+    }
+  }
+
   renderCloudAccount() {
     const roleNames = { owner: 'Sahip', admin: 'Yönetici', viewer: 'Ekip üyesi', student: 'Öğrenci' };
     const role = roleNames[this.cloudRole] ?? 'Ziyaretçi';
@@ -4701,12 +4744,7 @@ class AtolyeProApp {
         </button>
       </div>
       ${this.cloudRole === 'owner' ? `
-        <details>
-          <summary>Okul ekibi erişimi</summary>
-          <p>En fazla 10 ekip hesabı.</p>
-          <button type="button" class="btn btn-secondary" onclick="app.refreshCloudMembers()">Ekip listesini göster</button>
-          <div id="cloud-members" aria-live="polite"></div>
-        </details>
+        <button class="btn btn-primary" type="button" onclick="app.openPublication()">Açık yayını düzenle</button>
         <details>
           <summary>Kişisel veri işlemleri</summary>
           <p>Yetkili bir başvuru veya onaylı imha işlemi için hesabın e-posta adresini kullan.
@@ -4718,49 +4756,6 @@ class AtolyeProApp {
           </form>
         </details>` : ''}
     </section>`;
-  }
-
-  async refreshCloudMembers() {
-    if (this.cloudRole !== 'owner') return;
-    const user = this.cloudUser;
-    try {
-      const { open, count, members } = await this.cloud.schoolTeamStatus();
-      const container = document.getElementById('cloud-members');
-      if (!container || this.cloudUser !== user || this.cloudRole !== 'owner') return;
-      const names = { owner: 'Sahip', admin: 'Yönetici', viewer: 'Ekip üyesi', student: 'Öğrenci' };
-      container.innerHTML = `
-        <p>${count}/10 ekip hesabı ${open ? '· Ekip erişimi açık' : '· Yeni ekip erişimi veri sorumlusunun açılış işlemlerini bekliyor'}</p>
-        ${open ? `<form class="inline-actions" onsubmit="app.saveCloudMember(event)">
-          <label>Ekip için belirlenen Google hesabı <input class="form-control" name="email" type="email" maxlength="254" required></label>
-          <button type="submit" class="btn btn-primary">Erişim ver</button>
-        </form>` : ''}
-        ${members.map(({ email, role, school }) => `<div class="compact-row">
-          <span>${this.escapeHtml(email)} · ${this.escapeHtml(names[role] ?? 'Bilinmeyen rol')}${role !== 'owner' && !school ? ' · Önceki erişim kaydı' : ''}</span>
-          ${role === 'owner' ? '' : `<button type="button" class="btn btn-danger" data-email="${this.escapeHtml(email)}"
-            onclick="app.removeCloudMember(this.dataset.email)">Erişimi kaldır</button>`}
-        </div>`).join('')}`;
-    } catch {
-      this.showToast('Ekip listesi yüklenemedi.', 'warning');
-    }
-  }
-
-  async saveCloudMember(event) {
-    event.preventDefault();
-    if (this.cloudRole !== 'owner') return;
-    const form = event.currentTarget;
-    const values = new FormData(form);
-    try {
-      await this.cloud.setMember(values.get('email'), 'student');
-      await this.refreshCloudMembers();
-      this.showToast('Ekip erişimi kaydedildi.', 'success');
-    } catch (error) {
-      const messages = {
-        'kovan/team-limit': 'Ekip 10 kişilik sınırına ulaştı.',
-        'kovan/erasure-active': 'Bu hesabın silme işlemi sürüyor.',
-        'kovan/school-closed': 'Ekip erişimi veri sorumlusunun açılış işlemlerini bekliyor.'
-      };
-      this.showToast(messages[error.message] ?? 'Erişim kaydedilemedi. Hesap adresini ve yetkini kontrol et.', 'warning');
-    }
   }
 
   async handleSchoolDataRequest(event) {
@@ -4781,7 +4776,6 @@ class AtolyeProApp {
         const reference = await this.cloud.erasePersonalSchoolRecords(email);
         if (user !== this.cloudUser || this.cloudRole !== 'owner') return;
         this.showToast(reference ? `Kovan kayıtları silindi. İşlem no ${this.escapeHtml(reference)}` : 'Kovan kayıtları silindi.', 'success');
-        await this.refreshCloudMembers();
       } else {
         const data = await this.cloud.exportPersonalSchoolRecords(email);
         if (user !== this.cloudUser || this.cloudRole !== 'owner') return;
@@ -4793,17 +4787,6 @@ class AtolyeProApp {
       }
     } finally {
       buttons.forEach(button => { button.disabled = false; });
-    }
-  }
-
-  async removeCloudMember(email) {
-    if (this.cloudRole !== 'owner' || !confirm('Bu hesabın Kovan erişimi kaldırılsın mı?')) return;
-    try {
-      await this.cloud.setMember(email, null);
-      await this.refreshCloudMembers();
-      this.showToast('Erişim kaldırıldı.', 'success');
-    } catch {
-      this.showToast('Erişim kaldırılamadı.', 'warning');
     }
   }
 

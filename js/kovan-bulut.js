@@ -47,63 +47,42 @@
     await authSdk.signOut(auth);
   }
 
-  async function watch(onAccess, onRevision, onError, onSignInError, onStudentAssignments) {
+  async function watch(onAccess, onRevision, onError, onSignInError) {
     const { auth, authSdk, store, root } = await connect();
     await authSdk.getRedirectResult(auth).catch(onSignInError);
-    let stopAccount = () => {};
-    authSdk.onAuthStateChanged(auth, user => {
-      stopAccount();
-      stopAccount = () => {};
-      const verified = Boolean(user?.email && user.emailVerified);
-      onAccess(user, null, verified);
-      if (!verified) return;
-
-      const email = user.email.toLowerCase();
-      let account;
-      let policy;
-      let activeRole;
-      let stopRevision;
-      let stopAssignments;
-      const accessError = () => {
-        stopRevision?.();
-        stopAssignments?.();
-        activeRole = undefined;
-        onAccess(user, null, false, true);
-      };
-      const listen = (ref, next) => store.onSnapshot(ref, { includeMetadataChanges: true }, snapshot => {
-        if (!snapshot.metadata.fromCache && !snapshot.metadata.hasPendingWrites) next(snapshot);
-      }, accessError);
-      function updateRole() {
-        if (account === undefined || policy === undefined) return;
-        const role = email === ownerEmail ? 'owner' : (policy && account?.school ? 'student' : null);
-        if (role === activeRole) return;
-        activeRole = role;
-        stopRevision?.();
-        stopAssignments?.();
-        onAccess(user, role, false);
-        if (!role) return;
-        stopRevision = listen(root, onRevision);
-        if (role === 'student') {
-          const assignments = store.collection(root, 'ogrenciAlanlari', email, assignmentsCollection);
-          stopAssignments = listen(assignments, snapshot => onStudentAssignments(snapshot.docs.map(doc => doc.id)));
-        }
+    let unsubscribe;
+    authSdk.onAuthStateChanged(auth, async user => {
+      unsubscribe?.();
+      unsubscribe = null;
+      if (!user) return onAccess(null, null, false);
+      if (!user.emailVerified || user.email?.toLowerCase() !== ownerEmail) {
+        onSignInError(new Error('kovan/owner-only'));
+        await authSdk.signOut(auth);
+        return;
       }
-      const stopRole = listen(store.doc(root, 'uyeler', email), snapshot => {
-        account = snapshot.data() ?? null;
-        updateRole();
-      });
-      const stopPolicy = schoolAccessReady ? listen(store.doc(root, 'ogrenciAyarlar', 'okul'), snapshot => {
-        policy = snapshot.data()?.enabled === true;
-        updateRole();
-      }) : () => {};
-      if (!schoolAccessReady) policy = false;
-      stopAccount = () => {
-        stopRole();
-        stopPolicy();
-        stopRevision?.();
-        stopAssignments?.();
-      };
+      onAccess(user, null, true);
+      unsubscribe = store.onSnapshot(root, { includeMetadataChanges: true }, snapshot => {
+        if (snapshot.metadata.fromCache || snapshot.metadata.hasPendingWrites) return;
+        onAccess(user, 'owner', false);
+        onRevision();
+      }, () => onAccess(user, null, false, true));
     }, onError);
+  }
+
+  async function readPublication() {
+    const { store, db } = await connect();
+    return (await store.getDocFromServer(store.doc(db, 'kovanYayin', 'ana'))).data()?.metin ?? '';
+  }
+
+  async function writePublication(previous, next) {
+    const { store, db } = await connect();
+    const ref = store.doc(db, 'kovanYayin', 'ana');
+    await store.runTransaction(db, async transaction => {
+      const snapshot = await transaction.get(ref);
+      if ((snapshot.data()?.metin ?? '') !== previous) throw new Error('kovan/conflict');
+      if (next) transaction.set(ref, { metin: next });
+      else if (snapshot.exists()) transaction.delete(ref);
+    });
   }
 
   function collectionsFor(role) {
@@ -407,7 +386,7 @@
   }
 
   window.KovanCloud = {
-    signIn, signOut, watch, load, save, schoolTeamStatus, setMember, schoolAccessReady,
+    signIn, signOut, watch, readPublication, writePublication, load, save, schoolTeamStatus, setMember, schoolAccessReady,
     exportPersonalSchoolRecords, erasePersonalSchoolRecords,
     loadStudentWorkspace, assignStudentProject, createStudentTask, createMaterialRequest, updateStudentWork, rowId
   };

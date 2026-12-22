@@ -28,8 +28,6 @@ function readConfig(file) {
 
 function packageSite(config, output) {
   const authHost = `${config.projectId}.firebaseapp.com`;
-  const notice = fs.readFileSync(path.join(__dirname, 'kvkk.html'), 'utf8');
-  const schoolAccessReady = notice.includes('<meta name="kovan-kvkk-durumu" content="yayin">');
   const policy = [
     "default-src 'self'",
     "base-uri 'self'",
@@ -49,16 +47,27 @@ function packageSite(config, output) {
     fs.mkdirSync(path.dirname(target), { recursive: true });
     fs.copyFileSync(path.join(__dirname, file), target);
   }
+  const index = path.join(output, 'index.html');
+  fs.writeFileSync(index, fs.readFileSync(index, 'utf8').replace('<html lang="tr"', '<html class="kovan-oturum-ekrani" lang="tr"'), 'utf8');
   for (const folder of ['images/atolye-3b', 'images/menu-3b', 'envanter']) {
     fs.cpSync(path.join(__dirname, folder), path.join(output, folder), { recursive: true });
   }
   fs.writeFileSync(path.join(output, 'js/kovan-bulut-ayar.js'),
-    `window.KovanFirebaseConfig = ${JSON.stringify(config, null, 2)};\nwindow.KovanFirebaseConfig.authDomain = window.location.host;\nwindow.KovanSchoolAccessReady = ${schoolAccessReady};\n`, 'utf8');
+    `window.KovanFirebaseConfig = ${JSON.stringify(config, null, 2)};\nwindow.KovanFirebaseConfig.authDomain = window.location.host;\n`, 'utf8');
   fs.writeFileSync(path.join(output, '_routes.json'),
-    JSON.stringify({ version: 1, include: ['/__/auth/*', '/__/firebase/init.json'], exclude: [] }, null, 2) + '\n', 'utf8');
+    JSON.stringify({ version: 1, include: ['/__/auth/*', '/__/firebase/init.json', '/acik-yayin.json'], exclude: [] }, null, 2) + '\n', 'utf8');
   fs.writeFileSync(path.join(output, '_worker.js'), `export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname === '/acik-yayin.json') {
+      if (request.method !== 'GET') return new Response(null, { status: 405, headers: { Allow: 'GET' } });
+      const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' };
+      const upstream = await fetch('https://firestore.googleapis.com/v1/projects/${config.projectId}/databases/(default)/documents/kovanYayin/ana');
+      if (upstream.status === 404) return Response.json({ metin: '' }, { headers });
+      if (!upstream.ok) return new Response(null, { status: 503, headers });
+      const doc = await upstream.json();
+      return Response.json({ metin: doc.fields?.metin?.stringValue ?? '' }, { headers });
+    }
     if (!url.pathname.startsWith('/__/auth/') && url.pathname !== '/__/firebase/init.json') {
       return env.ASSETS.fetch(request);
     }

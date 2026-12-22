@@ -57,10 +57,9 @@
       </div>
 
       <section class="cloud-access-card" aria-labelledby="cloud-access-title">
-        <h1 id="cloud-access-title" tabindex="-1">Kovan’a giriş yap</h1>
-        <p id="cloud-access-status" role="status">Google oturumu kontrol ediliyor…</p>
-        <p>Robotik ekibin için ücretsiz çalışma alanı.</p>
-        <p>Google ile giriş, hesabın doğrulanması için Google’a yönlendirir. Ayrıntıları girişten önce inceleyebilirsin.</p>
+        <h1 id="cloud-access-title" tabindex="-1">Kovan · Atölye yayını</h1>
+        <p id="cloud-access-status" role="status"></p>
+        <article id="public-post" aria-label="Atölyeden yayın" aria-live="polite">Yayın yükleniyor…</article>
         <nav class="cloud-access-legal" aria-label="Kişisel veriler">
           <a href="kvkk.html" target="_blank" rel="noopener">KVKK Aydınlatma Metni</a>
           <a href="kvkk.html#basvuru" target="_blank" rel="noopener">KVKK Başvurusu</a>
@@ -68,7 +67,7 @@
         <div class="cloud-access-actions">
           <button id="cloud-signin" type="button" class="cloud-access-button cloud-access-google" onclick="app.submitCloudAccess('signin')" hidden>
             <img src="images/google-g.png" alt="" width="18" height="18">
-            Google ile giriş yap
+            Yönetici girişi
           </button>
           <button id="cloud-signout" type="button" class="cloud-access-button" onclick="app.submitCloudAccess('signout')" hidden>Oturumu kapat</button>
           <a id="cloud-retry" class="cloud-access-button" href="" hidden>Yeniden yükle</a>
@@ -903,9 +902,23 @@
   <script src="js/data/yarisma-takvimleri.js?v=guncel-takvim"></script>
   <script src="js/yarisma-takvimi.js?v=ogrenci-calismalari"></script>
   <script src="js/raporlar.js"></script>
-  <script src="js/kovan-bulut.js?v=okul-ekibi"></script>
+  <script src="js/kovan-bulut.js?v=acik-yayin"></script>
   <script src="js/envanter-gorselleri.js"></script>
   <script src="js/ogrenci-calismalari.js?v=okul-ekibi"></script>
-  <script src="js/app.js?v=ust-islemler"></script>
+  <script src="js/app.js?v=acik-yayin"></script>
+  <dialog id="publication-editor" aria-labelledby="publication-title">
+    <form onsubmit="app.savePublication(event)">
+      <h2 id="publication-title">Açık yayın</h2>
+      <label for="publication-text">Herkese gösterilecek metin</label>
+      <textarea id="publication-text" class="form-control" rows="10" maxlength="20000" required></textarea>
+      <p>Öğrenci adı, iletişim bilgisi veya öğrenciyi tanıtacak ayrıntı eklemeyin.</p>
+      <p id="publication-status" role="status"></p>
+      <div class="inline-actions">
+        <button class="btn btn-primary" type="submit">Yayımla</button>
+        <button class="btn btn-danger" type="button" onclick="app.savePublication(event, true)">Yayından kaldır</button>
+        <button class="btn btn-secondary" type="button" onclick="this.closest('dialog').close()">Kapat</button>
+      </div>
+    </form>
+  </dialog>
 </body>
 </html>

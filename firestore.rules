@@ -19,10 +19,6 @@ service cloud.firestore {
       return /databases/$(database)/documents/kovan/atolye/ogrenciAyarlar/okul;
     }
 
-    function erasurePath(email) {
-      return /databases/$(database)/documents/kovan/atolye/okulSilmeBekleyen/$(email);
-    }
-
     function schoolOpen() {
       return exists(schoolPath()) && get(schoolPath()).data.enabled == true;
     }
@@ -34,9 +30,16 @@ service cloud.firestore {
     function ownerEmail() { return 'konyamco@gmail.com'; }
 
     function role() {
-      let email = request.auth.token.email.lower();
-      return email == ownerEmail() ? 'owner'
-        : (activeSchoolAccount(email) && get(memberPath(email)).data.school == true ? 'student' : '');
+      return request.auth.token.email.lower() == ownerEmail() ? 'owner' : '';
+    }
+
+    match /kovanYayin/ana {
+      allow get: if true;
+      allow create, update: if owner()
+        && request.resource.data.keys().hasOnly(['metin'])
+        && request.resource.data.metin is string
+        && request.resource.data.metin.size() > 0 && request.resource.data.metin.size() <= 20000;
+      allow delete: if owner();
     }
 
     function member() {
@@ -127,16 +130,8 @@ service cloud.firestore {
           : request.resource.data.revision == resource.data.revision + 1);
 
       match /uyeler/{email} {
-        allow get: if hasGoogleAccount() && (email == request.auth.token.email.lower() || owner());
+        allow get: if owner();
         allow list: if owner() || (administrator() && resource.data.role == 'student' && resource.data.school == true);
-        allow create, update: if owner()
-          && schoolOpen()
-          && !existsAfter(erasurePath(email))
-          && email in getAfter(rosterPath()).data.emails
-          && request.resource.data.keys().hasOnly(['role', 'school'])
-          && request.resource.data.school == true
-          && request.resource.data.role == 'student'
-          && email != ownerEmail();
         allow delete: if owner() && email != ownerEmail();
       }
 
@@ -145,7 +140,7 @@ service cloud.firestore {
       }
 
       match /ogrenciAyarlar/okul {
-        allow get: if hasGoogleAccount();
+        allow get: if owner();
       }
 
       match /ogrenciAyarlar/ekip {
