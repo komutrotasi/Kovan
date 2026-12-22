@@ -4732,11 +4732,6 @@ class AtolyeProApp {
         <p>${count}/10 ekip hesabı ${open ? '· Ekip erişimi açık' : '· Yeni ekip erişimi veri sorumlusunun açılış işlemlerini bekliyor'}</p>
         ${open ? `<form class="inline-actions" onsubmit="app.saveCloudMember(event)">
           <label>Ekip için belirlenen Google hesabı <input class="form-control" name="email" type="email" maxlength="254" required></label>
-          <label>Rol <select class="form-control" name="role">
-            <option value="student">Öğrenci</option>
-            <option value="viewer">Ekip üyesi</option>
-            <option value="admin">Yönetici</option>
-          </select></label>
           <button type="submit" class="btn btn-primary">Erişim ver</button>
         </form>` : ''}
         ${members.map(({ email, role, school }) => `<div class="compact-row">
@@ -4755,7 +4750,7 @@ class AtolyeProApp {
     const form = event.currentTarget;
     const values = new FormData(form);
     try {
-      await this.cloud.setMember(values.get('email'), values.get('role'));
+      await this.cloud.setMember(values.get('email'), 'student');
       await this.refreshCloudMembers();
       this.showToast('Ekip erişimi kaydedildi.', 'success');
     } catch (error) {

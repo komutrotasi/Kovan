@@ -7,7 +7,7 @@
   const schoolTeamLimit = 10;
   const teamLists = ['projects', 'inventory', 'competitions'];
   const studentLists = ['inventory', 'competitions', 'materialKits'];
-  const roles = ['student', 'viewer', 'admin', 'owner'];
+  const ownerEmail = 'konyamco@gmail.com';
   const assignmentsCollection = 'kovanOgrenciAtamalari';
   const tasksCollection = 'kovanOgrenciGorevleri';
   const requestsCollection = 'kovanMalzemeTalepleri';
@@ -75,8 +75,7 @@
       }, accessError);
       function updateRole() {
         if (account === undefined || policy === undefined) return;
-        const candidate = account?.role;
-        const role = candidate === 'owner' || (policy && account?.school && roles.includes(candidate)) ? candidate : null;
+        const role = email === ownerEmail ? 'owner' : (policy && account?.school ? 'student' : null);
         if (role === activeRole) return;
         activeRole = role;
         stopRevision?.();
@@ -230,7 +229,7 @@
       open: schoolAccessReady && policy.data()?.enabled === true,
       count: emails.length,
       members: accounts.docs.map(doc => ({
-        email: doc.id, role: doc.data().role, school: doc.data().school === true && emails.includes(doc.id)
+        email: doc.id, role: doc.id === ownerEmail ? 'owner' : (doc.data().school && emails.includes(doc.id) ? 'student' : null), school: doc.data().school === true && emails.includes(doc.id)
       }))
     };
   }
@@ -238,7 +237,7 @@
   async function setMember(value, role, erase = false) {
     const email = schoolEmail(value);
     const { store, db, root } = await connect();
-    if (!['student', 'viewer', 'admin', null].includes(role)) throw new Error('kovan/member');
+    if (email === ownerEmail || !['student', null].includes(role)) throw new Error('kovan/member');
     if (role && !schoolAccessReady) throw new Error('kovan/school-closed');
     const ref = store.doc(root, 'uyeler', email);
     const roster = store.doc(root, 'ogrenciAyarlar', 'ekip');
@@ -250,7 +249,7 @@
       const [current, team, approval, pending] = await Promise.all([
         transaction.get(ref), transaction.get(roster), transaction.get(policy), transaction.get(erasure)
       ]);
-      if (current.data()?.role === 'owner') throw new Error('kovan/member');
+
       const emails = new Set(team.data()?.emails ?? []);
       if (role) {
         if (pending.exists()) throw new Error('kovan/erasure-active');
@@ -339,7 +338,7 @@
     const read = async (ref, convert) => (await store.getDocsFromServer(ref)).docs.map(convert);
     if (admin) {
       const [students, assignments, tasks, requests] = await Promise.all([
-        read(store.query(store.collection(root, 'uyeler'), store.where('role', '==', 'student'), store.where('school', '==', true)), doc => doc.id),
+        read(store.query(store.collection(root, 'uyeler'), store.where('school', '==', true)), doc => doc.id),
         read(store.collectionGroup(db, assignmentsCollection), doc => readAssignment(doc.ref)),
         read(store.collectionGroup(db, tasksCollection), readWork),
         read(store.collectionGroup(db, requestsCollection), readWork)

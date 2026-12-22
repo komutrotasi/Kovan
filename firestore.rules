@@ -31,11 +31,12 @@ service cloud.firestore {
       return schoolOpen() && exists(rosterPath()) && email in get(rosterPath()).data.emails;
     }
 
+    function ownerEmail() { return 'konyamco@gmail.com'; }
+
     function role() {
       let email = request.auth.token.email.lower();
-      let account = get(memberPath(email)).data;
-      return account.role == 'owner' || (account.get('school', false) && activeSchoolAccount(email))
-        ? account.role : '';
+      return email == ownerEmail() ? 'owner'
+        : (activeSchoolAccount(email) && get(memberPath(email)).data.school == true ? 'student' : '');
     }
 
     function member() {
@@ -43,7 +44,7 @@ service cloud.firestore {
     }
 
     function administrator() {
-      return hasGoogleAccount() && role() in ['admin', 'owner'];
+      return hasGoogleAccount() && role() == 'owner';
     }
 
     function owner() {
@@ -134,9 +135,9 @@ service cloud.firestore {
           && email in getAfter(rosterPath()).data.emails
           && request.resource.data.keys().hasOnly(['role', 'school'])
           && request.resource.data.school == true
-          && request.resource.data.role in ['student', 'viewer', 'admin']
-          && (resource == null || resource.data.role != 'owner');
-        allow delete: if owner() && resource.data.role != 'owner';
+          && request.resource.data.role == 'student'
+          && email != ownerEmail();
+        allow delete: if owner() && email != ownerEmail();
       }
 
       match /ogrenciKayitlari/{uid} {
@@ -174,7 +175,7 @@ service cloud.firestore {
       match /ogrenciAlanlari/{email}/kovanOgrenciAtamalari/{key} {
         allow read: if administrator() || studentAccount(email);
         allow create: if administrator() && exists(projectPath(key))
-          && activeSchoolAccount(email) && get(memberPath(email)).data.role == 'student'
+          && email != ownerEmail() && activeSchoolAccount(email) && get(memberPath(email)).data.school == true
           && request.resource.data.keys().hasOnly(['createdAt'])
           && request.resource.data.createdAt == request.time;
         allow delete: if administrator();
@@ -182,7 +183,7 @@ service cloud.firestore {
         match /kovanOgrenciGorevleri/{id} {
           allow read: if administrator() || assignedStudent(email, key);
           allow create: if administrator() && exists(projectAssignment(email, key))
-            && exists(projectPath(key)) && activeSchoolAccount(email) && get(memberPath(email)).data.role == 'student'
+            && exists(projectPath(key)) && email != ownerEmail() && activeSchoolAccount(email) && get(memberPath(email)).data.school == true
             && request.resource.data.keys().hasOnly(['title', 'description', 'deadline', 'category', 'status', 'note', 'feedback', 'updatedAt'])
             && text(request.resource.data.title, 1, 140)
             && text(request.resource.data.description, 0, 1000)
