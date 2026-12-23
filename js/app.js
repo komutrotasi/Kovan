@@ -853,7 +853,7 @@ class AtolyeProApp {
         else this.openAdminLoginModal();
         return;
       }
-    } else if ((tabId === 'settings' || tabId === 'datamanager' || (tabId === 'cabinet' && !this.readOnly)) && !this.isAdmin) {
+    } else if ((tabId === 'settings' || tabId === 'datamanager') && !this.isAdmin) {
       this.pendingAdminTab = tabId;
       this.showToast('⚠️ Bu bölüme erişmek için Yönetici Girişi yapmalısınız.', 'warning');
       this.openAdminLoginModal();
@@ -2662,6 +2662,35 @@ class AtolyeProApp {
     this.downloadDataJSON(backup, `kovan-yedek-${new Date().toISOString().slice(0, 10)}.json`);
   }
 
+  async preparePublicStock() {
+    if (!this.checkAdminPermission()) return;
+    if (!window.showOpenFilePicker) return this.showToast('Bu işlem için yerel paneli Edge veya Chrome ile açın.', 'warning');
+    try {
+      const [file] = await window.showOpenFilePicker({ id: 'kovan-stok', multiple: false });
+      if (file.name !== 'acik-atolye.json') throw new Error();
+      const original = await (await file.getFile()).text();
+      const catalog = JSON.parse(original);
+      const local = new Map(this.loadData().inventory.map(item => [item.id, item]));
+      let changed = 0;
+      for (const item of catalog.inventory) {
+        const current = local.get(item.id);
+        if (!current || (item.totalStock === current.totalStock && item.usedStock === current.usedStock)) continue;
+        item.totalStock = current.totalStock;
+        item.usedStock = current.usedStock;
+        changed++;
+      }
+      if (!changed) return this.showToast('Ortak envanter kalemlerinin stokları zaten güncel.', 'info');
+      if (!confirm(changed + ' yayımlanmış kalemin stok miktarları güncellensin mi?')) return;
+      if (await (await file.getFile()).text() !== original) throw new Error();
+      const writer = await file.createWritable();
+      await writer.write(JSON.stringify(catalog, null, 2) + '\n');
+      await writer.close();
+      this.showToast('Stok yayını hazır. GitHub’ı Güncelle görevini çalıştırın.', 'success');
+    } catch (error) {
+      if (error.name !== 'AbortError') this.showToast('Proje klasöründeki acik-atolye.json dosyası güncellenemedi.', 'warning');
+    }
+  }
+
   downloadDataJSON(data, fileName) {
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json;charset=utf-8' });
     const url = URL.createObjectURL(blob);
@@ -2685,6 +2714,7 @@ class AtolyeProApp {
       if (!Array.isArray(imported?.projects) || !Array.isArray(imported?.inventory) ||
           !Array.isArray(imported?.tasks) || !Array.isArray(imported?.competitions) ||
           !Array.isArray(imported?.students) ||
+          Object.keys(KovanData.empty()).some(key => imported[key] !== undefined && (!Array.isArray(imported[key]) || imported[key].some(row => !row || typeof row !== 'object' || Array.isArray(row)))) ||
           (imported.stockMovements !== undefined && !Array.isArray(imported.stockMovements)) ||
           [imported.projects, imported.inventory, imported.tasks, imported.competitions, imported.students, imported.stockMovements ?? []]
             .some(list => list.some(item => !item || typeof item !== 'object' || Array.isArray(item)))) {
@@ -4225,7 +4255,7 @@ class AtolyeProApp {
         <div class="card">
           <h2>JSON yedekleme</h2>
           <div class="inline-actions">
-            ${!this.cloud || (this.cloudSnapshot.initialized && this.cloudRole === 'owner') ? '<button type="button" class="btn btn-primary" onclick="app.exportJSON()">Yedeği indir</button>' : ''}
+            ${!this.cloud || (this.cloudSnapshot.initialized && this.cloudRole === 'owner') ? '<button type="button" class="btn btn-primary" onclick="app.exportJSON()">Yedeği indir</button><button type="button" class="btn btn-secondary" onclick="app.preparePublicStock()">Açık stokları güncelle</button>' : ''}
             ${canImport ? `<button type="button" class="btn btn-secondary" onclick="document.getElementById('backup-file').click()">${this.cloud && !this.cloudSnapshot.initialized ? 'İlk yedeği buluta aktar' : 'Yedeği geri yükle'}</button>
             <input type="file" id="backup-file" accept=".json,application/json" hidden onchange="app.importJSON(event)">` : ''}
           </div>

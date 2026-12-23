@@ -22,7 +22,7 @@ fs.writeFileSync(path.join(output, 'index.html'), home.replace('<!-- KOVAN_YAYIN
 fs.writeFileSync(path.join(output, 'acik-yayin.json'), JSON.stringify({ metin: post.metin }) + '\n');
 const panel = path.join(output, 'atolye');
 fs.mkdirSync(panel);
-const panelFiles = ['manifest.json', 'favicon.ico', 'css/style.css', 'css/giris.css', 'css/atolye.css',
+const panelFiles = ['kvkk.html', 'manifest.json', 'favicon.ico', 'css/style.css', 'css/giris.css', 'css/atolye.css',
   'js/data/kovan-veri.js', 'js/data/yarisma-takvimleri.js', 'js/yarisma-takvimi.js',
   'js/raporlar.js', 'js/envanter-gorselleri.js', 'js/app.js',
   'images/icon-192.png', 'images/icon-512.png', 'images/apple-touch-icon.png'];
@@ -55,7 +55,6 @@ fs.writeFileSync(path.join(panel, 'js/acik-atolye.js'), 'window.KovanAcikAtolye 
 const workshop = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8')
   .replace('<html lang="tr" data-theme="light" class="kovan-oturum-ekrani">', '<html data-salt-okunur lang="tr" data-theme="light">')
   .replace(/  <script>\s*if \(!window\.KovanFirebaseConfig\)[\s\S]*?<\/script>/, '  <script src="js/acik-atolye.js"></script>')
-  .replace('class="sidebar-link admin-only" data-tab="cabinet"', 'class="sidebar-link" data-tab="cabinet"')
   .replace('class="admin-only" data-cabinet="kits"', 'data-cabinet="kits"')
   .replace(/<main id="cloud-access-screen"[\s\S]*?<\/main>/, '');
 fs.writeFileSync(path.join(panel, 'index.html'), workshop);
@@ -65,6 +64,9 @@ fs.writeFileSync(path.join(output, '_headers'), `/*
   Referrer-Policy: no-referrer
   X-Content-Type-Options: nosniff
   X-Robots-Tag: noindex
+/yarisma-takvimi.json
+  Cache-Control: no-cache
+  Access-Control-Allow-Origin: *
 /acik-yayin.json
   Cache-Control: no-cache
 /index.html

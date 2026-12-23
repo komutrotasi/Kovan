@@ -53,7 +53,7 @@ const KovanCalendar = (() => {
 
   async function loadUpdates() {
     try {
-      const response = await fetch('yarisma-takvimi.json', {
+      const response = await fetch(location.protocol === 'file:' ? 'https://kovan.komutrotasi.com/yarisma-takvimi.json' : 'yarisma-takvimi.json', {
         cache: 'no-store', signal: AbortSignal.timeout(8000)
       });
       if (!response.ok || !response.headers.get('content-type')?.includes('application/json')) return false;

@@ -3,6 +3,8 @@ name: Kovan Cloudflare Yayını
 on:
   push:
     branches: [main]
+  schedule:
+    - cron: '17 3,15 * * *'
   workflow_dispatch:
 
 permissions:
@@ -36,6 +38,14 @@ jobs:
 
       - name: Salt okunur yayın paketini oluştur
         run: node bulut-yayini-hazirla.js
+
+      - name: Resmî kaynaklardan yarışma takvimini güncelle
+        run: |
+          python3 -m venv "$RUNNER_TEMP/takvim"
+          "$RUNNER_TEMP/takvim/bin/pip" install --disable-pip-version-check beautifulsoup4==4.14.3
+          command -v pdftotext || (sudo apt-get update -qq && sudo apt-get install -y poppler-utils)
+          "$RUNNER_TEMP/takvim/bin/python" scripts/yarisma-takvimini-guncelle.py dist/kovan-bulut/yarisma-takvimi.json
+          cp dist/kovan-bulut/yarisma-takvimi.json dist/kovan-bulut/atolye/
 
       - name: Cloudflare Pages’a yayımla
         env:

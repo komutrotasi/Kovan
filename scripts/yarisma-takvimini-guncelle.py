@@ -519,7 +519,7 @@ def previous_snapshot():
         snapshot = json.loads(read(LIVE + "/yarisma-takvimi.json"))
         if isinstance(snapshot, dict) and snapshot.get("version") == SCHEMA and isinstance(snapshot.get("programs"), dict):
             return snapshot
-    except ValueError:
+    except (ValueError, OSError):
         pass
     return {"version": SCHEMA, "programs": {}}
 

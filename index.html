@@ -51,8 +51,7 @@
     <script src="js/giris-karti.js" defer></script>
     <div class="kovan-kapi-alt">
       <h1 id="kapi-baslik">Kovan</h1>
-      <button class="cloud-access-button cloud-access-register" type="button" onclick="document.documentElement.classList.remove('kovan-oturum-ekrani'); document.getElementById('workshop-content').focus()">Adım at</button>
-      <a class="kovan-kapi-bilgi" href="kvkk.html">Kişisel veriler hakkında</a>
+      <button class="cloud-access-button cloud-access-register" type="button" onclick="document.documentElement.classList.remove('kovan-oturum-ekrani'); document.getElementById('workshop-content').focus()">Atölyeye adım at <span aria-hidden="true">↗</span></button>
     </div>
   </main>
 
@@ -129,9 +128,9 @@
           <span class="sidebar-text">Yarışma Takvimi</span>
         </button>
 
-        <button class="sidebar-link admin-only" data-tab="cabinet" onclick="app.switchTab('cabinet')">
+        <button class="sidebar-link" data-tab="cabinet" onclick="app.openCabinet('inventory')">
           <img class="sidebar-icon" src="images/menu-3b/malzeme.webp" alt="" width="36" height="36">
-          <span class="sidebar-text">Malzeme Dolabı</span>
+          <span class="sidebar-text">Envanter ve Stok</span>
         </button>
 
         <button class="sidebar-link" data-tab="students" data-regular-navigation onclick="app.switchTab('students')">
@@ -157,6 +156,7 @@
         </button>
       </nav>
 
+      <a href="kvkk.html" class="sidebar-link">Kişisel veriler hakkında</a>
       <div class="sidebar-developer-card">
         <strong class="author-highlight">Zafer Ünal</strong>
         <span class="sidebar-signature-divider" aria-hidden="true">·</span>
@@ -187,7 +187,7 @@
         </section>
 
         <section id="tab-cabinet" class="tab-content" aria-labelledby="cabinet-title">
-          <header class="atolye-sahne" data-sahne="malzeme"><h1 id="cabinet-title">Malzeme Dolabı</h1></header>
+          <header class="atolye-sahne" data-sahne="malzeme"><h1 id="cabinet-title">Envanter ve Stok</h1></header>
           <nav class="section-switcher" aria-label="Malzeme Dolabı bölümleri">
             <button type="button" data-cabinet="inventory" onclick="app.openCabinet('inventory')">Envanter</button>
             <button type="button" data-cabinet="allocations" onclick="app.openCabinet('allocations')">Proje Malzemeleri</button>

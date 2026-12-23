@@ -472,3 +472,7 @@
 .kovan-duyuru { margin: 0; padding: 2rem max(1rem, calc((100vw - 55rem) / 2)); }
 html[data-salt-okunur] .sidebar-group-system,
 html[data-salt-okunur] [data-tab="settings"] { display: none; }
+
+.kovan-kapi-alt { width: min(100%, 68rem, 101svh); display: flex; align-items: center; justify-content: space-between; padding-inline: .6rem; }
+.kovan-kapi-alt .cloud-access-button { border-radius: 12px; padding-inline: 1.3rem; background: linear-gradient(#ffcf8e,#ef9c45); border: 1px solid #ffdda8; box-shadow: 0 5px 0 #955525, 0 12px 22px #0008; color: #281707; transform: translateY(-3px); }
+.kovan-kapi-alt .cloud-access-button:active { transform: translateY(1px); box-shadow: 0 1px 0 #955525; }
