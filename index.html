@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="tr" data-theme="light">
+<html lang="tr" data-theme="light" class="kovan-oturum-ekrani">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -25,49 +25,12 @@
 </head>
 <body>
 
-  <main id="cloud-access-screen" class="cloud-access-screen" aria-labelledby="cloud-access-title">
-    <div class="cloud-access-rain" aria-hidden="true">
-      <span style="--akis-sure: 24s; --akis-gecikme: -14s">ÇK7VR01</span>
-      <span style="--akis-sure: 20s; --akis-gecikme: -8s">I9MŞX</span>
-      <span style="--akis-sure: 28s; --akis-gecikme: -22s">ÖV41Y0BK</span>
-      <span style="--akis-sure: 22s; --akis-gecikme: -5s">Z3G10Ü</span>
-      <span style="--akis-sure: 26s; --akis-gecikme: -13s">YN8RĞ</span>
-      <span style="--akis-sure: 19s; --akis-gecikme: -3s">A50L01M</span>
-      <span style="--akis-sure: 27s; --akis-gecikme: -19s">K9VÖQ16</span>
-      <span style="--akis-sure: 23s; --akis-gecikme: -4s">Ş4YF01U</span>
-      <span style="--akis-sure: 21s; --akis-gecikme: -10s">Ç7NP9</span>
-      <span style="--akis-sure: 29s; --akis-gecikme: -23s">Q101ZĞ</span>
-      <span style="--akis-sure: 25s; --akis-gecikme: -7s">RTÜA5X</span>
-      <span style="--akis-sure: 20s; --akis-gecikme: -15s">WN309K</span>
-    </div>
-
-    <div class="cloud-access-layout">
-      <div id="cloud-access-visual" class="cloud-access-visual" aria-hidden="true">
-        <div class="cloud-access-stage">
-          <div class="cloud-access-frame">
-            <div class="cloud-access-scene"></div>
-          </div>
-          <div class="cloud-access-corners"></div>
-        </div>
-      </div>
-
-      <section class="cloud-access-card" aria-labelledby="cloud-access-title">
-        <h1 id="cloud-access-title" tabindex="-1">Kovan · Atölye yayını</h1>
-        <p id="cloud-access-status" role="status"></p>
-        <article id="public-post" aria-label="Atölyeden yayın" aria-live="polite">Yayın yükleniyor…</article>
-        <nav class="cloud-access-legal" aria-label="Kişisel veriler">
-          <a href="kvkk.html" target="_blank" rel="noopener">KVKK Aydınlatma Metni</a>
-          <a href="kvkk.html#basvuru" target="_blank" rel="noopener">KVKK Başvurusu</a>
-        </nav>
-        <div class="cloud-access-actions">
-          <button id="cloud-signin" type="button" class="cloud-access-button cloud-access-google" onclick="app.submitCloudAccess('signin')" hidden>
-            <img src="images/google-g.png" alt="" width="18" height="18">
-            Yönetici girişi
-          </button>
-          <button id="cloud-signout" type="button" class="cloud-access-button" onclick="app.submitCloudAccess('signout')" hidden>Oturumu kapat</button>
-          <a id="cloud-retry" class="cloud-access-button" href="" hidden>Yeniden yükle</a>
-        </div>
-      </section>
+  <main id="cloud-access-screen" class="kovan-kapi" aria-labelledby="kapi-baslik">
+    <img class="kovan-kapi-ari" src="images/kovan-giris-robot-ari.webp" alt="Kovan’ın robot arısı" fetchpriority="high">
+    <div class="kovan-kapi-alt">
+      <h1 id="kapi-baslik">Kovan</h1>
+      <button class="cloud-access-button cloud-access-register" type="button" onclick="document.documentElement.classList.remove('kovan-oturum-ekrani'); document.getElementById('workshop-content').focus()">Adım at</button>
+      <a class="kovan-kapi-bilgi" href="kvkk.html">Kişisel veriler hakkında</a>
     </div>
   </main>
 

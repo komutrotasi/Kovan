@@ -18,7 +18,7 @@ for (const name of ['CNAME', 'favicon.ico', 'kvkk.html', 'css/giris.css', 'image
 }
 const text = post.metin.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 const home = fs.readFileSync(path.join(__dirname, 'yayin-sablonu.html'), 'utf8');
-fs.writeFileSync(path.join(output, 'index.html'), home.replace('<!-- KOVAN_YAYIN -->', () => text));
+fs.writeFileSync(path.join(output, 'index.html'), home.replace('<!-- KOVAN_YAYIN -->', () => text ? '<article class="kovan-duyuru" id="public-post" aria-label="Atölye duyurusu">' + text + '</article>' : ''));
 fs.writeFileSync(path.join(output, 'acik-yayin.json'), JSON.stringify({ metin: post.metin }) + '\n');
 const panel = path.join(output, 'atolye');
 fs.mkdirSync(panel);
@@ -53,7 +53,7 @@ for (const kit of catalog.materialKits) {
 }
 fs.writeFileSync(path.join(panel, 'js/acik-atolye.js'), 'window.KovanAcikAtolye = ' + JSON.stringify(catalog) + ';\n');
 const workshop = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8')
-  .replace('<html lang="tr"', '<html data-salt-okunur lang="tr"')
+  .replace('<html lang="tr" data-theme="light" class="kovan-oturum-ekrani">', '<html data-salt-okunur lang="tr" data-theme="light">')
   .replace(/  <script>\s*if \(!window\.KovanFirebaseConfig\)[\s\S]*?<\/script>/, '  <script src="js/acik-atolye.js"></script>')
   .replace('class="sidebar-link admin-only" data-tab="cabinet"', 'class="sidebar-link" data-tab="cabinet"')
   .replace('class="admin-only" data-cabinet="kits"', 'data-cabinet="kits"')
