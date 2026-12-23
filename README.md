@@ -78,10 +78,10 @@ kovan/
 
 1. Yerel yönetimde **Sistem Ayarları → Açık yayını hazırla** düğmesine basın. Chrome veya Edge dosya seçici açınca proje kökündeki acik-yayin.json dosyasını seçin.
 2. Herkese gösterilecek metni düzenleyip kaydedin. Dosya seçimini desteklemeyen tarayıcılarda indirilen açık yayını proje kökündeki acik-yayin.json üzerine kaydedin. **Boş yayın hazırla** bir sonraki dağıtımda açık metni kaldırır.
-3. VS Code’da **Görev Çalıştır → GitHub’ı Güncelle** görevini çalıştırın. Görev yalnızca açık yayın JSON’unu hazırlar. Kaynak kod değişiklikleri ayrı olarak commit edilir. Tam yedekleri proje dışında ve bulut eşitlemesi kapalı bir konumda saklayın.
+3. VS Code’da **Görev Çalıştır → GitHub’ı Güncelle** görevini çalıştırın. Görev açık yayın metnini ve incelenmiş katalogdaki stok miktarı güncellemelerini hazırlar. Kaynak kod değişiklikleri ayrı olarak commit edilir. Tam yedekleri proje dışında ve bulut eşitlemesi kapalı bir konumda saklayın.
 4. GitHub Actions, main güncellendiğinde izin verilen dosyalardan statik paketi üretip Cloudflare Pages’e gönderir. HTML ve JSON aynı kaynaktan üretilir. Ziyaretçilerin hesabı veya yazma ekranı yoktur. Android istemcisi /acik-yayin.json adresini okuyabilir.
 
-Yerel atölye takvimi paketlenmiş yarışma verilerini kullanır. Kapıdaki **Adım at** bağlantısı eski atölye panelinin salt okunur sürümünü açar. Paneldeki projeler, malzemeler ve kitler acik-atolye.json dosyasından gelir. Paylaşılacak kod metni ilgili projenin codeSnippet alanına yazılır. Özel yedek yayın paketine girmez.
+Resmî takvim kaynakları main gönderiminde ve Türkiye saatiyle 06.17 ve 18.17 için planlanan çalışmada kontrol edilir. Yerel dosyadan açılan panel çevrimiçiyken yayındaki takvimi alır. Envanter ve Stok bölümünde kayıtları yönetin. Veri ve Raporlar → Açık stokları güncelle ile acik-atolye.json dosyasını seçin ve GitHub’ı Güncelle görevini çalıştırın. Kapıdaki **Adım at** bağlantısı eski atölye panelinin salt okunur sürümünü açar. Paneldeki projeler, malzemeler ve kitler acik-atolye.json dosyasından gelir. Paylaşılacak kod metni ilgili projenin codeSnippet alanına yazılır. Özel yedek yayın paketine girmez.
 
 ## 🌐 Canlı Yayın ve Bağlantılar
 

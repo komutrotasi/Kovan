@@ -3722,7 +3722,7 @@ class AtolyeProApp {
     const weeklySteps = project.weeklySteps || [];
     const codeSnippet = project.codeSnippet || '// Kod bloğu henüz eklenmedi.';
     const codeLanguage = project.codeLanguage || '';
-    const codeLink = project.codeLink || '';
+    const codeLink = /^https?:\/\//i.test(project.codeLink || '') ? project.codeLink : '';
 
     // Active subnav-tab button styling
     document.querySelectorAll('.subnav-tab').forEach(b => b.classList.remove('active'));
@@ -3757,7 +3757,7 @@ class AtolyeProApp {
     const weeklySteps = project.weeklySteps || [];
     const codeSnippet = project.codeSnippet || '// Kod bloğu henüz eklenmedi.';
     const codeLanguage = project.codeLanguage || '';
-    const codeLink = project.codeLink || '';
+    const codeLink = /^https?:\/\//i.test(project.codeLink || '') ? project.codeLink : '';
 
     if (!this.workspaceActiveTab) this.workspaceActiveTab = 'overview';
 
@@ -3846,7 +3846,7 @@ class AtolyeProApp {
               ${codeLanguage ? `<span class="badge-status btn-secondary" style="font-weight: 700;">📂 ${this.escapeHtml(codeLanguage)}</span>` : ''}
             </div>
             <div style="display: flex; gap: 8px;">
-              ${codeLink ? `<a href="${codeLink}" target="_blank" class="btn btn-sm btn-secondary">🔗 GitHub / Repo</a>` : ''}
+              ${codeLink ? `<a href="${this.escapeHtml(codeLink)}" rel="noopener noreferrer" target="_blank" class="btn btn-sm btn-secondary">🔗 GitHub / Repo</a>` : ''}
               <button class="btn btn-sm btn-primary admin-only" onclick="app.openEditCodeModal('${project.id}')">✏️ Kodları Düzenle (Yönetici)</button>
             </div>
           </div>
@@ -3967,7 +3967,7 @@ class AtolyeProApp {
       <div class="grid-2">
         <div class="card">
           <h3 style="font-size: 1.1rem; font-weight: 800; color: var(--text-main); margin-bottom: 12px;">📌 Proje Durum Özeti</h3>
-          <p style="color: var(--text-muted); font-size: 0.9rem; line-height: 1.5;">${project.description || 'Detay açıklaması.'}</p>
+          <p style="color: var(--text-muted); font-size: 0.9rem; line-height: 1.5;">${this.escapeHtml(project.description || 'Detay açıklaması.')}</p>
           
           <div style="margin-top: 18px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
             <div style="background: var(--bg-card-inner); padding: 10px; border-radius: var(--radius-md); text-align: center; border: 1px solid var(--border-color);">
