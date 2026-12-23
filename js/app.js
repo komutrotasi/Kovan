@@ -323,7 +323,6 @@ class AtolyeProApp {
     }, 15 * 60 * 1000);
     if (this.cloud) {
       void this.loadPublication();
-      this.initCloudAccessMotion();
       this.renderCloudAccess();
       window.addEventListener('pageshow', event => {
         if (!event.persisted || this.cloudAuthAction !== 'signin') return;
@@ -351,23 +350,6 @@ class AtolyeProApp {
     });
   }
 
-  initCloudAccessMotion() {
-    const visual = document.getElementById('cloud-access-visual');
-    const motion = window.matchMedia('(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)');
-    if (!visual || !motion.matches) return;
-
-    visual.addEventListener('pointermove', event => {
-      const bounds = visual.getBoundingClientRect();
-      const horizontal = (event.clientX - bounds.left) / bounds.width - 0.5;
-      const vertical = (event.clientY - bounds.top) / bounds.height - 0.5;
-      visual.style.setProperty('--kovan-giris-egim-x', `${-vertical * 8}deg`);
-      visual.style.setProperty('--kovan-giris-egim-y', `${horizontal * 10}deg`);
-    });
-    visual.addEventListener('pointerleave', () => {
-      visual.style.removeProperty('--kovan-giris-egim-x');
-      visual.style.removeProperty('--kovan-giris-egim-y');
-    });
-  }
 
   setCloudAccess(user, role, pending, error = false) {
     const previousRole = this.cloudRole;

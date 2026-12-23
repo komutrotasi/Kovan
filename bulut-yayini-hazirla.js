@@ -11,7 +11,7 @@ if (!post || Object.keys(post).length !== 1 || typeof post.metin !== 'string' ||
 // Her derleme boş bir dizinle başlar. Önceki paketten özel dosya devralınmaz.
 fs.mkdirSync(path.dirname(output), { recursive: true });
 fs.mkdirSync(output);
-for (const name of ['CNAME', 'favicon.ico', 'kvkk.html', 'css/giris.css', 'images/kovan-giris-robot-ari.webp']) {
+for (const name of ['CNAME', 'favicon.ico', 'kvkk.html', 'css/giris.css', 'js/giris-karti.js', 'images/kovan-giris-robot-ari.webp']) {
   const target = path.join(output, name);
   fs.mkdirSync(path.dirname(target), { recursive: true });
   fs.copyFileSync(path.join(__dirname, name), target);
