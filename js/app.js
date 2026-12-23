@@ -9,6 +9,7 @@ class AtolyeProApp {
     this.THEME_KEY = 'kovanTheme';
     this.ADMIN_PIN_KEY = 'kovan_admin_pin';
     this.cloud = null;
+    this.readOnly = document.documentElement.hasAttribute('data-salt-okunur');
     this.studentWorkspace = this.cloud ? new KovanStudentWorkspace(this) : null;
     this.cloudPending = Boolean(this.cloud && sessionStorage.getItem('kovanYonetim'));
     this.cloudSnapshot = { data: KovanData.empty(), revision: 0, initialized: false };
@@ -17,7 +18,7 @@ class AtolyeProApp {
     this.currentTheme = localStorage.getItem(this.THEME_KEY) || localStorage.getItem('atolye_pro_theme') || 'light';
     
     // Yönetici Oturumu Durumu
-    this.isAdmin = !this.cloud && (sessionStorage.getItem('atolye_pro_is_admin') === 'true' || sessionStorage.getItem('kovan_admin_auth') === 'true');
+    this.isAdmin = !this.readOnly && !this.cloud && (sessionStorage.getItem('atolye_pro_is_admin') === 'true' || sessionStorage.getItem('kovan_admin_auth') === 'true');
     this.loginAttempts = 0;
     this.loginLockout = false;
     this.competitionDateIndex = 0;
@@ -38,11 +39,13 @@ class AtolyeProApp {
 
   // 1. VERİ YÜKLEME VE YEREL DEPOLAMA (LOCAL STORAGE)
   loadData() {
+    if (this.readOnly) return KovanData.normalize(structuredClone(window.KovanAcikAtolye));
     if (this.cloud) return structuredClone(this.cloudSnapshot.data);
     return KovanData.load(localStorage);
   }
 
   async saveData(customData = null) {
+    if (this.readOnly) return false;
     const dataToSave = customData || this.data;
     if (this.cloud) {
       if (!this.isAdmin || this.cloudSaving || !this.cloudLoaded) return false;
@@ -220,6 +223,7 @@ class AtolyeProApp {
   }
 
   openAdminLoginModal() {
+    if (this.readOnly) return;
     if (this.cloud) {
       if (!this.cloudRole) this.showCloudAccess();
       return;
@@ -245,7 +249,7 @@ class AtolyeProApp {
 
   submitAdminLogin(e) {
     if (e) e.preventDefault();
-    if (this.cloud) return;
+    if (this.cloud || this.readOnly) return;
 
     // Brute-force koruması: 5 yanlış denemeden sonra 30 saniye kilitle
     if (this.loginLockout) {
@@ -294,6 +298,7 @@ class AtolyeProApp {
   }
 
   checkAdminPermission() {
+    if (this.readOnly) return false;
     if (!this.isAdmin) {
       this.showToast('⚠️ Bu işlem için yönetici girişi yapmalısınız.', 'warning');
       return false;
@@ -842,6 +847,7 @@ class AtolyeProApp {
   }
 
   switchTab(tabId) {
+    if (this.readOnly && ['settings', 'datamanager'].includes(tabId)) return;
     if (tabId === 'student-workspace') return;
     const openTrackedCompetitions = tabId === 'competitions';
     if (openTrackedCompetitions) tabId = 'calendar';
@@ -865,7 +871,7 @@ class AtolyeProApp {
         else this.openAdminLoginModal();
         return;
       }
-    } else if ((tabId === 'settings' || tabId === 'datamanager' || tabId === 'cabinet') && !this.isAdmin) {
+    } else if ((tabId === 'settings' || tabId === 'datamanager' || (tabId === 'cabinet' && !this.readOnly)) && !this.isAdmin) {
       this.pendingAdminTab = tabId;
       this.showToast('⚠️ Bu bölüme erişmek için Yönetici Girişi yapmalısınız.', 'warning');
       this.openAdminLoginModal();
@@ -960,7 +966,7 @@ class AtolyeProApp {
 
   renderCabinet() {
     const requested = this.cabinetView ?? 'inventory';
-    const section = this.isAdmin || requested === 'allocations' ? requested : 'inventory';
+    const section = this.isAdmin || requested === 'allocations' || (this.readOnly && requested === 'kits') ? requested : 'inventory';
     document.querySelectorAll('[data-cabinet]').forEach(button => {
       button.setAttribute('aria-pressed', String(button.dataset.cabinet === section));
     });
@@ -1120,7 +1126,7 @@ class AtolyeProApp {
     container.innerHTML = `
       <div class="section-toolbar">
         <h2>Robot Kitleri</h2>
-        <button type="button" class="btn btn-primary" onclick="app.openKitEditor()">Kit ekle</button>
+        <button type="button" class="btn btn-primary admin-only" onclick="app.openKitEditor()">Kit ekle</button>
       </div>
       <div id="kit-editor"></div>
       <div class="grid-3">
@@ -1132,8 +1138,8 @@ class AtolyeProApp {
               ${kit.items.map(part => `<li>${this.escapeHtml(part.name)} · ${this.escapeHtml(part.qty)} adet${this.sourceCheckLabel(part.source)}</li>`).join('')}
             </ul>
             <div class="inline-actions">
-              <button type="button" class="btn btn-sm btn-secondary" onclick="app.openKitEditor(${index})">Düzenle</button>
-              <button type="button" class="btn btn-sm btn-danger" onclick="app.deleteKit(${index})">Sil</button>
+              <button type="button" class="btn btn-sm btn-secondary admin-only" onclick="app.openKitEditor(${index})">Düzenle</button>
+              <button type="button" class="btn btn-sm btn-danger admin-only" onclick="app.deleteKit(${index})">Sil</button>
             </div>
           </article>`).join('') || '<p>Henüz kit kaydı yok.</p>'}
       </div>`;

@@ -81,7 +81,7 @@ kovan/
 3. VS Code’da **Görev Çalıştır → GitHub’ı Güncelle** görevini çalıştırın. Görev yalnızca açık yayın JSON’unu hazırlar. Kaynak kod değişiklikleri ayrı olarak commit edilir. Tam yedekleri proje dışında ve bulut eşitlemesi kapalı bir konumda saklayın.
 4. GitHub Actions, main güncellendiğinde izin verilen dosyalardan statik paketi üretip Cloudflare Pages’e gönderir. HTML ve JSON aynı kaynaktan üretilir. Ziyaretçilerin hesabı veya yazma ekranı yoktur. Android istemcisi /acik-yayin.json adresini okuyabilir.
 
-Yerel atölye takvimi paketlenmiş yarışma verilerini kullanır. Açık siteye yalnızca sahibin seçtiği metin yayımlanır.
+Yerel atölye takvimi paketlenmiş yarışma verilerini kullanır. Kapıdaki **Adım at** bağlantısı eski atölye panelinin salt okunur sürümünü açar. Paneldeki projeler, malzemeler ve kitler acik-atolye.json dosyasından gelir. Paylaşılacak kod metni ilgili projenin codeSnippet alanına yazılır. Özel yedek yayın paketine girmez.
 
 ## 🌐 Canlı Yayın ve Bağlantılar
 

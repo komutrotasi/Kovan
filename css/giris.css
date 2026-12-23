@@ -425,3 +425,6 @@
 
 .kovan-yayin { margin: 0; font-family: system-ui, sans-serif; }
 .kovan-yayin *, .kovan-yayin *::before { box-sizing: border-box; }
+.kovan-yayin .cloud-access-button { text-decoration: none; }
+html[data-salt-okunur] .sidebar-group-system,
+html[data-salt-okunur] [data-tab="settings"] { display: none; }

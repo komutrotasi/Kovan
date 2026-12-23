@@ -1,0 +1,785 @@
+{
+  "projects": [
+    {
+      "id": "kovan-xlsx-proje-1",
+      "title": "Akıllı Çöp",
+      "eventIds": [
+        "program:yil-sonu-sergisi"
+      ],
+      "status": "ready",
+      "progress": 100,
+      "description": "Proje Sergi için hazır hale getirildi.\nGüç Kaynağı araştırılmalı",
+      "assignedComponents": [
+        {
+          "name": "Arduino Uno",
+          "qty": 1,
+          "inventoryId": "kovan-xlsx-3-20"
+        },
+        {
+          "name": "Servo",
+          "qty": 2,
+          "inventoryId": "kovan-xlsx-1-14"
+        },
+        {
+          "name": "Mesafe sensörü",
+          "qty": 1,
+          "inventoryId": "kovan-xlsx-1-5"
+        }
+      ]
+    },
+    {
+      "id": "kovan-xlsx-proje-2",
+      "title": "Isı İndeksi",
+      "eventIds": [
+        "program:yil-sonu-sergisi"
+      ],
+      "assignedComponents": [
+        {
+          "name": "Arduino Uno",
+          "qty": 1,
+          "inventoryId": "kovan-xlsx-3-20"
+        },
+        {
+          "name": "DC motor + pervane",
+          "qty": 1,
+          "inventoryIds": [
+            "kovan-xlsx-1-24",
+            "kovan-xlsx-1-25"
+          ]
+        },
+        {
+          "name": "Alev sensörü",
+          "qty": 1
+        },
+        {
+          "name": "Duman sensörü",
+          "qty": 1,
+          "inventoryId": "kovan-xlsx-1-12"
+        },
+        {
+          "name": "DHT11",
+          "qty": 1,
+          "inventoryId": "kovan-xlsx-1-9"
+        }
+      ]
+    }
+  ],
+  "inventory": [
+    {
+      "id": "kovan-xlsx-1-4",
+      "name": "Su Seviye Sensörü",
+      "category": "Malzeme Listesi",
+      "totalStock": 4,
+      "usedStock": 0,
+      "unit": "Adet",
+      "model": "HW-038"
+    },
+    {
+      "id": "kovan-xlsx-1-5",
+      "name": "Mesafe Sensörü",
+      "category": "Malzeme Listesi",
+      "totalStock": 6,
+      "usedStock": 1,
+      "unit": "Adet",
+      "model": "HC-SR04"
+    },
+    {
+      "id": "kovan-xlsx-1-6",
+      "name": "Röle Modülü",
+      "category": "Malzeme Listesi",
+      "totalStock": 5,
+      "usedStock": 0,
+      "unit": "Adet",
+      "model": "HW-482"
+    },
+    {
+      "id": "kovan-xlsx-1-7",
+      "name": "Ses Sensörü",
+      "category": "Malzeme Listesi",
+      "totalStock": 10,
+      "usedStock": 0,
+      "unit": "Adet",
+      "model": "HW-485"
+    },
+    {
+      "id": "kovan-xlsx-1-8",
+      "name": "Hareket Sensörü",
+      "category": "Malzeme Listesi",
+      "totalStock": 4,
+      "usedStock": 0,
+      "unit": "Adet"
+    },
+    {
+      "id": "kovan-xlsx-1-9",
+      "name": "Sıcaklık-Nem Sensörü",
+      "category": "Malzeme Listesi",
+      "totalStock": 10,
+      "usedStock": 1,
+      "unit": "Adet",
+      "model": "DHT11"
+    },
+    {
+      "id": "kovan-xlsx-1-10",
+      "name": "Kızılötesi Sensör",
+      "category": "Malzeme Listesi",
+      "totalStock": 6,
+      "usedStock": 0,
+      "unit": "Adet",
+      "model": "HW-870"
+    },
+    {
+      "id": "kovan-xlsx-1-11",
+      "name": "Alev Sensörü",
+      "category": "Malzeme Listesi",
+      "totalStock": 7,
+      "usedStock": 0,
+      "unit": "Adet"
+    },
+    {
+      "id": "kovan-xlsx-1-12",
+      "name": "Gaz Sensörü",
+      "category": "Malzeme Listesi",
+      "totalStock": 2,
+      "usedStock": 1,
+      "unit": "Adet",
+      "model": "MQ-?"
+    },
+    {
+      "id": "kovan-xlsx-1-13",
+      "name": "Bulanıklık",
+      "category": "Malzeme Listesi",
+      "totalStock": 1,
+      "usedStock": 0,
+      "unit": "Adet"
+    },
+    {
+      "id": "kovan-xlsx-1-14",
+      "name": "Servo Motor",
+      "category": "Malzeme Listesi",
+      "totalStock": 5,
+      "usedStock": 2,
+      "unit": "Adet",
+      "model": "SG90"
+    },
+    {
+      "id": "kovan-xlsx-1-16",
+      "name": "Tuş Takımı (Keypad)",
+      "category": "Malzeme Listesi",
+      "totalStock": 2,
+      "usedStock": 0,
+      "unit": "Adet"
+    },
+    {
+      "id": "kovan-xlsx-1-17",
+      "name": "RFID Modülü",
+      "category": "Malzeme Listesi",
+      "totalStock": 2,
+      "usedStock": 0,
+      "unit": "Adet"
+    },
+    {
+      "id": "kovan-xlsx-1-18",
+      "name": "Uno Shield",
+      "category": "Malzeme Listesi",
+      "totalStock": 2,
+      "usedStock": 0,
+      "unit": "Adet"
+    },
+    {
+      "id": "kovan-xlsx-1-19",
+      "name": "Breadboard Güç Modülü",
+      "category": "Malzeme Listesi",
+      "totalStock": 2,
+      "usedStock": 0,
+      "unit": "Adet"
+    },
+    {
+      "id": "kovan-xlsx-1-20",
+      "name": "Cam S. (Hız ölçer için)",
+      "category": "Malzeme Listesi",
+      "totalStock": 1,
+      "usedStock": 0,
+      "unit": "Adet"
+    },
+    {
+      "id": "kovan-xlsx-1-21",
+      "name": "Kızılötesi Alıcı Kumandası",
+      "category": "Malzeme Listesi",
+      "totalStock": 4,
+      "usedStock": 0,
+      "unit": "Adet"
+    },
+    {
+      "id": "kovan-xlsx-1-22",
+      "name": "Step Motor",
+      "category": "Malzeme Listesi",
+      "totalStock": 6,
+      "usedStock": 0,
+      "unit": "Adet"
+    },
+    {
+      "id": "kovan-xlsx-1-23",
+      "name": "Step Motor Sürücüsü",
+      "category": "Malzeme Listesi",
+      "totalStock": 6,
+      "usedStock": 0,
+      "unit": "Adet"
+    },
+    {
+      "id": "kovan-xlsx-1-24",
+      "name": "DC Motor",
+      "category": "Malzeme Listesi",
+      "totalStock": 4,
+      "usedStock": 1,
+      "unit": "Adet"
+    },
+    {
+      "id": "kovan-xlsx-1-25",
+      "name": "DC Motor için Pervane",
+      "category": "Malzeme Listesi",
+      "totalStock": 2,
+      "usedStock": 1,
+      "unit": "Adet"
+    },
+    {
+      "id": "kovan-xlsx-2-4",
+      "name": "Manyetik alan",
+      "category": "HW Modüller",
+      "totalStock": 2,
+      "usedStock": 0,
+      "unit": "Adet",
+      "model": "HW-509"
+    },
+    {
+      "id": "kovan-xlsx-2-5",
+      "name": "Sıcaklık",
+      "category": "HW Modüller",
+      "totalStock": 2,
+      "usedStock": 0,
+      "unit": "Adet",
+      "model": "HW-503"
+    },
+    {
+      "id": "kovan-xlsx-2-6",
+      "name": "Alev sensörü",
+      "category": "HW Modüller",
+      "totalStock": null,
+      "usedStock": 0,
+      "unit": "Adet",
+      "model": "HW-491"
+    },
+    {
+      "id": "kovan-xlsx-2-7",
+      "name": "Dokunmatik sensör",
+      "category": "HW Modüller",
+      "totalStock": 2,
+      "usedStock": 0,
+      "unit": "Adet",
+      "model": "HW-494"
+    },
+    {
+      "id": "kovan-xlsx-2-8",
+      "name": "Manyetik reed anahtarı",
+      "category": "HW Modüller",
+      "totalStock": 2,
+      "usedStock": 0,
+      "unit": "Adet",
+      "model": "HW-484"
+    },
+    {
+      "id": "kovan-xlsx-2-9",
+      "name": "Manyetik alan",
+      "category": "HW Modüller",
+      "totalStock": 2,
+      "usedStock": 0,
+      "unit": "Adet",
+      "model": "HW-495"
+    },
+    {
+      "id": "kovan-xlsx-2-10",
+      "name": "Manyetik reed anahtarı",
+      "category": "HW Modüller",
+      "totalStock": 2,
+      "usedStock": 0,
+      "unit": "Adet",
+      "model": "HW-497"
+    },
+    {
+      "id": "kovan-xlsx-2-11",
+      "name": "Buton",
+      "category": "HW Modüller",
+      "totalStock": 2,
+      "usedStock": 0,
+      "unit": "Adet",
+      "model": "HW-483"
+    },
+    {
+      "id": "kovan-xlsx-2-12",
+      "name": "Titreşim",
+      "category": "HW Modüller",
+      "totalStock": 2,
+      "usedStock": 0,
+      "unit": "Adet",
+      "model": "HW-513"
+    },
+    {
+      "id": "kovan-xlsx-2-13",
+      "name": "Darbe",
+      "category": "HW Modüller",
+      "totalStock": 2,
+      "usedStock": 0,
+      "unit": "Adet",
+      "model": "HW-500"
+    },
+    {
+      "id": "kovan-xlsx-2-14",
+      "name": "Otomatik flaşör",
+      "category": "HW Modüller",
+      "totalStock": 2,
+      "usedStock": 0,
+      "unit": "Adet",
+      "model": "HW-481"
+    },
+    {
+      "id": "kovan-xlsx-2-15",
+      "name": "Cıvalı eğim anahtarı",
+      "category": "HW Modüller",
+      "totalStock": 4,
+      "usedStock": 0,
+      "unit": "Adet",
+      "model": "HW-499"
+    },
+    {
+      "id": "kovan-xlsx-2-16",
+      "name": "Manyetik sensör",
+      "category": "HW Modüller",
+      "totalStock": 2,
+      "usedStock": 0,
+      "unit": "Adet",
+      "model": "HW-492"
+    },
+    {
+      "id": "kovan-xlsx-2-17",
+      "name": "Nabız sensörü",
+      "category": "HW Modüller",
+      "totalStock": 2,
+      "usedStock": 0,
+      "unit": "Adet",
+      "model": "HW-502"
+    },
+    {
+      "id": "kovan-xlsx-2-18",
+      "name": "Analog sıcaklık",
+      "category": "HW Modüller",
+      "totalStock": 2,
+      "usedStock": 0,
+      "unit": "Adet",
+      "model": "HW-496"
+    },
+    {
+      "id": "kovan-xlsx-2-19",
+      "name": "RGB",
+      "category": "HW Modüller",
+      "totalStock": 2,
+      "usedStock": 0,
+      "unit": "Adet",
+      "model": "HW-478"
+    },
+    {
+      "id": "kovan-xlsx-2-20",
+      "name": "2 renkli LED",
+      "category": "HW Modüller",
+      "totalStock": 2,
+      "usedStock": 0,
+      "unit": "Adet",
+      "model": "HW-477"
+    },
+    {
+      "id": "kovan-xlsx-2-21",
+      "name": "RGB (elyazısında 'LGB')",
+      "category": "HW Modüller",
+      "totalStock": 2,
+      "usedStock": 0,
+      "unit": "Adet",
+      "model": "HW-479"
+    },
+    {
+      "id": "kovan-xlsx-2-22",
+      "name": "2 renkli LED",
+      "category": "HW Modüller",
+      "totalStock": 2,
+      "usedStock": 0,
+      "unit": "Adet",
+      "model": "HW-480"
+    },
+    {
+      "id": "kovan-xlsx-2-23",
+      "name": "Cıvalı eğim",
+      "category": "HW Modüller",
+      "totalStock": 2,
+      "usedStock": 0,
+      "unit": "Adet",
+      "model": "HW-505"
+    },
+    {
+      "id": "kovan-xlsx-2-24",
+      "name": "Dijital eğim",
+      "category": "HW Modüller",
+      "totalStock": 2,
+      "usedStock": 0,
+      "unit": "Adet",
+      "model": "HW-501"
+    },
+    {
+      "id": "kovan-xlsx-2-25",
+      "name": "Lazer verici",
+      "category": "HW Modüller",
+      "totalStock": 2,
+      "usedStock": 0,
+      "unit": "Adet",
+      "model": "HW-493"
+    },
+    {
+      "id": "kovan-xlsx-2-26",
+      "name": "Yarık sensörü",
+      "category": "HW Modüller",
+      "totalStock": 2,
+      "usedStock": 0,
+      "unit": "Adet",
+      "model": "HW-487"
+    },
+    {
+      "id": "kovan-xlsx-2-27",
+      "name": "Kızılötesi alıcı",
+      "category": "HW Modüller",
+      "totalStock": 7,
+      "usedStock": 0,
+      "unit": "Adet",
+      "model": "HW-490"
+    },
+    {
+      "id": "kovan-xlsx-2-28",
+      "name": "Dijital sıcaklık",
+      "category": "HW Modüller",
+      "totalStock": 2,
+      "usedStock": 0,
+      "unit": "Adet",
+      "model": "HW-506"
+    },
+    {
+      "id": "kovan-xlsx-2-29",
+      "name": "Fotosel (ışık sensörü)",
+      "category": "HW Modüller",
+      "totalStock": 4,
+      "usedStock": 0,
+      "unit": "Adet",
+      "model": "HW-486"
+    },
+    {
+      "id": "kovan-xlsx-3-4",
+      "name": "9V pil kablosu",
+      "category": "Diğer",
+      "totalStock": 1,
+      "usedStock": 0,
+      "unit": "Adet"
+    },
+    {
+      "id": "kovan-xlsx-3-5",
+      "name": "Su motoru",
+      "category": "Diğer",
+      "totalStock": 3,
+      "usedStock": 0,
+      "unit": "Adet"
+    },
+    {
+      "id": "kovan-xlsx-3-6",
+      "name": "LCD",
+      "category": "Diğer",
+      "totalStock": 8,
+      "usedStock": 0,
+      "unit": "Adet"
+    },
+    {
+      "id": "kovan-xlsx-3-7",
+      "name": "Joystick",
+      "category": "Diğer",
+      "totalStock": 6,
+      "usedStock": 0,
+      "unit": "Adet"
+    },
+    {
+      "id": "kovan-xlsx-3-8",
+      "name": "Dot matrix",
+      "category": "Diğer",
+      "totalStock": 4,
+      "usedStock": 0,
+      "unit": "Adet"
+    },
+    {
+      "id": "kovan-xlsx-3-9",
+      "name": "7 segmentli display (4'lü)",
+      "category": "Diğer",
+      "totalStock": 4,
+      "usedStock": 0,
+      "unit": "Adet"
+    },
+    {
+      "id": "kovan-xlsx-3-10",
+      "name": "7 segmentli display (tekli)",
+      "category": "Diğer",
+      "totalStock": 10,
+      "usedStock": 0,
+      "unit": "Adet"
+    },
+    {
+      "id": "kovan-xlsx-3-11",
+      "name": "Potansiyometre",
+      "category": "Diğer",
+      "totalStock": 8,
+      "usedStock": 0,
+      "unit": "Adet"
+    },
+    {
+      "id": "kovan-xlsx-3-12",
+      "name": "Aç-kapa anahtarı",
+      "category": "Diğer",
+      "totalStock": 3,
+      "usedStock": 0,
+      "unit": "Adet"
+    },
+    {
+      "id": "kovan-xlsx-3-13",
+      "name": "3 ledli trafik lambası",
+      "category": "Diğer",
+      "totalStock": 2,
+      "usedStock": 0,
+      "unit": "Adet"
+    },
+    {
+      "id": "kovan-xlsx-3-14",
+      "name": "Gözlük",
+      "category": "Diğer",
+      "totalStock": 2,
+      "usedStock": 0,
+      "unit": "Adet"
+    },
+    {
+      "id": "kovan-xlsx-3-15",
+      "name": "Eldiven (çift)",
+      "category": "Diğer",
+      "totalStock": 1,
+      "usedStock": 0,
+      "unit": "Çift"
+    },
+    {
+      "id": "kovan-xlsx-3-16",
+      "name": "Lipo pil çantası",
+      "category": "Diğer",
+      "totalStock": 1,
+      "usedStock": 0,
+      "unit": "Adet"
+    },
+    {
+      "id": "kovan-xlsx-3-17",
+      "name": "m3 vida takımı",
+      "category": "Diğer",
+      "totalStock": 1,
+      "usedStock": 0,
+      "unit": "Takım"
+    },
+    {
+      "id": "kovan-xlsx-3-18",
+      "name": "Takım çantası",
+      "category": "Diğer",
+      "totalStock": 2,
+      "usedStock": 0,
+      "unit": "Adet"
+    },
+    {
+      "id": "kovan-xlsx-3-19",
+      "name": "12V adaptör",
+      "category": "Diğer",
+      "totalStock": 2,
+      "usedStock": 0,
+      "unit": "Adet"
+    },
+    {
+      "id": "kovan-xlsx-3-20",
+      "name": "Arduino Uno R3",
+      "category": "Diğer",
+      "totalStock": 8,
+      "usedStock": 2,
+      "unit": "Adet"
+    },
+    {
+      "id": "kovan-xlsx-4-5",
+      "name": "Direnç",
+      "category": "Yeterli Stok",
+      "totalStock": null,
+      "usedStock": 0,
+      "unit": "Adet",
+      "model": "33 kΩ"
+    },
+    {
+      "id": "kovan-xlsx-4-6",
+      "name": "Direnç",
+      "category": "Yeterli Stok",
+      "totalStock": null,
+      "usedStock": 0,
+      "unit": "Adet",
+      "model": "10 kΩ"
+    },
+    {
+      "id": "kovan-xlsx-4-7",
+      "name": "Direnç",
+      "category": "Yeterli Stok",
+      "totalStock": null,
+      "usedStock": 0,
+      "unit": "Adet",
+      "model": "1 kΩ"
+    },
+    {
+      "id": "kovan-xlsx-4-8",
+      "name": "Direnç",
+      "category": "Yeterli Stok",
+      "totalStock": null,
+      "usedStock": 0,
+      "unit": "Adet",
+      "model": "220 Ω"
+    },
+    {
+      "id": "kovan-xlsx-4-10",
+      "name": "Buzzer",
+      "category": "Yeterli Stok",
+      "totalStock": null,
+      "usedStock": 0,
+      "unit": "Adet"
+    },
+    {
+      "id": "kovan-xlsx-4-11",
+      "name": "Buton ve tuş",
+      "category": "Yeterli Stok",
+      "totalStock": null,
+      "usedStock": 0,
+      "unit": "Adet"
+    },
+    {
+      "id": "kovan-xlsx-4-12",
+      "name": "LED",
+      "category": "Yeterli Stok",
+      "totalStock": null,
+      "usedStock": 0,
+      "unit": "Adet"
+    },
+    {
+      "id": "kovan-xlsx-4-13",
+      "name": "LDR",
+      "category": "Yeterli Stok",
+      "totalStock": null,
+      "usedStock": 0,
+      "unit": "Adet"
+    },
+    {
+      "id": "kovan-xlsx-4-14",
+      "name": "RGB LED",
+      "category": "Yeterli Stok",
+      "totalStock": null,
+      "usedStock": 0,
+      "unit": "Adet"
+    },
+    {
+      "id": "kovan-xlsx-4-16",
+      "name": "Direnç",
+      "category": "Yeterli Stok",
+      "totalStock": null,
+      "usedStock": 0,
+      "unit": "Adet",
+      "model": "4,5 kΩ"
+    },
+    {
+      "id": "kovan-xlsx-4-17",
+      "name": "Direnç",
+      "category": "Yeterli Stok",
+      "totalStock": null,
+      "usedStock": 0,
+      "unit": "Adet",
+      "model": "0,3 kΩ + 0,5 kΩ"
+    },
+    {
+      "id": "kovan-xlsx-4-19",
+      "name": "Modül",
+      "category": "Yeterli Stok",
+      "totalStock": null,
+      "usedStock": 0,
+      "unit": "Adet",
+      "model": "HW-201"
+    },
+    {
+      "id": "kovan-xlsx-4-20",
+      "name": "Modül",
+      "category": "Yeterli Stok",
+      "totalStock": null,
+      "usedStock": 0,
+      "unit": "Adet",
+      "model": "HW-511"
+    },
+    {
+      "id": "kovan-xlsx-4-21",
+      "name": "Modül",
+      "category": "Yeterli Stok",
+      "totalStock": null,
+      "usedStock": 0,
+      "unit": "Adet",
+      "model": "HW-488"
+    }
+  ],
+  "materialKits": [
+    {
+      "name": "2 tekerlekli araç",
+      "items": [
+        {
+          "name": "Tekerlek",
+          "qty": 2
+        },
+        {
+          "name": "DC motor",
+          "qty": 2
+        },
+        {
+          "name": "Arduino Uno",
+          "qty": 1
+        },
+        {
+          "name": "4'lü pil yatağı",
+          "qty": 1
+        },
+        {
+          "name": "Sarhoş tekerlek",
+          "qty": 1
+        },
+        {
+          "name": "Motor sürücüsü",
+          "qty": 1
+        }
+      ]
+    },
+    {
+      "name": "Labirent Çözen",
+      "items": [
+        {
+          "name": "850 mAh Lipo",
+          "qty": 1
+        }
+      ]
+    },
+    {
+      "name": "Mini Sumo",
+      "items": [
+        {
+          "name": "450 mAh Lipo",
+          "qty": 1
+        }
+      ]
+    }
+  ]
+}
